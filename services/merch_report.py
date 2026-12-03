@@ -203,6 +203,17 @@ def _norm(s) -> str:
     return re.sub(r"\s+", " ", s.lower())
 
 
+def _pct(v):
+    """Yüzde/oran hücresi: sayı ya da '%7,4' / '7,4%' / '7.4' gibi metin."""
+    if isinstance(v, (int, float)):
+        return float(v)
+    t = str(v or "").replace("%", "").replace(" ", "").replace(",", ".")
+    try:
+        return float(t) if t else None
+    except ValueError:
+        return None
+
+
 def _num(v):
     if v is None or v == "":
         return None
@@ -375,11 +386,17 @@ def read_options(xlsx_path, durumlar, buyer_gruplar=None, klasman_kelimeler=None
             "stok": _num(g("stok")),
             "satis": _num(g("satis")),
             "devir": _num(g("devir")),
-            "indirim": _num(g("indirim")),
+            "indirim": _pct(g("indirim")),
             "merch_alt_grup": str(g("merch_alt_grup") or "-").strip(),
             "klasman": str(g("klasman") or "-").strip(),
         })
     wb.close()
+    # İndirim sütunu oran (0,074) ya da yüzde (7,4) olabilir: ortanca 1'den büyükse orana çevir
+    ind = sorted(it["indirim"] for it in items if it["indirim"] is not None)
+    if ind and ind[len(ind) // 2] > 1:
+        for it in items:
+            if it["indirim"] is not None:
+                it["indirim"] /= 100
     return items
 
 

@@ -113,6 +113,12 @@ function hnorm(s) {
 }
 function optKey(s) { return String(s ?? '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
 function num(v) { return (v === null || v === '' || isNaN(+v)) ? null : +v; }
+// Yüzde/oran hücresi: sayı ya da "%7,4" / "7,4%" / "7.4" gibi metin
+function pct(v) {
+  if (typeof v === 'number') return v;
+  const t = str(v).replace('%', '').replace(/\s/g, '').replace(',', '.');
+  return t === '' || isNaN(+t) ? null : +t;
+}
 function str(v) { return (v === null || v === undefined) ? '' : String(v).trim(); }
 
 // Hızlı okuma: formül/biçim/stil bilgisi atlanır, haftalık dosyada sadece ilk sayfa
@@ -226,11 +232,14 @@ function readWeekly(wb) {
       img, option_kod: kod, urun_ad: str(g('urun_ad')),
       renk: str(g('renk')), durum: str(g('durum')), cluster: str(g('cluster')),
       buyer: bi < 0 ? '' : str(r[bi]),
-      stok: num(g('stok')), satis: num(g('satis')), devir: num(g('devir')), indirim: num(g('indirim')),
+      stok: num(g('stok')), satis: num(g('satis')), devir: num(g('devir')), indirim: pct(g('indirim')),
       merch_alt_grup: str(g('merch_alt_grup')) || '-', klasman: str(g('klasman')) || '-',
     });
   }
   if (!items.length) throw new Error('Haftalık Excel\'de opsiyon satırı bulunamadı');
+  // İndirim sütunu oran (0,074) ya da yüzde (7,4) olabilir: ortanca 1'den büyükse yüzde → orana çevir
+  const ind = items.map(i => i.indirim).filter(v => v != null).sort((a, b) => a - b);
+  if (ind.length && ind[ind.length >> 1] > 1) items.forEach(i => { if (i.indirim != null) i.indirim /= 100; });
   // Teşhis: bulunamayan sütunlar ve görsel linki çıkmayan satır sayısı
   const LBL = Object.fromEntries(FIELDS.map(([k, l]) => [k, l]));
   const eksik = ['resim', 'urun_ad', 'renk', 'stok', 'satis', 'devir', 'indirim', 'cluster', 'merch_alt_grup', 'klasman']
