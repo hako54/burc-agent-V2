@@ -129,7 +129,10 @@ const LABEL = Object.fromEntries(FIELDS.map(([k, l]) => [k, l]));
 // Türkçe harf duyarsız karşılaştırma (Python tarafındaki _norm ile aynı)
 function norm(s) { return String(s ?? '').trim().replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().replace(/\s+/g, ' '); }
 // Başlık eşleştirme: ayrıca boşluk/alt çizgi/nokta/tire yok sayılır (" OptionKod" = "Option Kod")
-function hnorm(s) { return norm(s).replace(/[\s_.\-]+/g, ''); }
+function hnorm(s) {
+  // Türkçe harfler de yok sayılır: " UrunAd " = "Ürün Ad", "OZEL KOD 1" = "Özel Kod 1"
+  return norm(s).replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s_.\-%]+/g, '');
+}
 function optKey(s) { return String(s ?? '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
 function num(v) { return (v === null || v === '' || isNaN(+v)) ? null : +v; }
 function str(v) { return (v === null || v === undefined) ? '' : String(v).trim(); }
@@ -171,7 +174,7 @@ const ALIASES = {
   stok: ['Gün Sonu Reyon Stok Ortalaması', 'Gün Sonu Reyon Stok Ortalaması2', 'Reyon Stok Ortalaması', 'Stok Ortalaması', 'Reyon Stok'],
   satis: ['Satış Adet', 'Satış Adet2', 'Satış Adedi', 'Satış'],
   devir: ['Devir Hızı', 'Devir'],
-  indirim: ['İndirim Oranı', 'İndirim Oran', 'İndirim %', 'İndirim'],
+  indirim: ['İndirim Oranı', 'Ortalama İndirim Oranı', 'İndirim Oran', 'İndirim %', 'İndirim'],
   merch_alt_grup: ['Merch Alt Grup', 'Gelecek Dönem Merch Alt Grup', 'Merch Alt Grubu'],
   klasman: ['Gelecek Dönem Ürün Klasman', 'Ürün Klasman', 'Klasman'],
 };
@@ -189,7 +192,17 @@ function readWeekly(wb) {
   const rng = XLSX.utils.decode_range(ws['!ref'] || 'A1');
   const header = (rows[hi] || []).map(hnorm);
   const find = (k, col) => {
-    for (const n of (ALIASES[k] || [col])) { const i = header.indexOf(hnorm(n)); if (i >= 0) return i; }
+    const names = ALIASES[k] || [col];
+    for (const n of names) { const i = header.indexOf(hnorm(n)); if (i >= 0) return i; }
+    // Tam eşleşme yoksa: uzun adı içeren başlık ("Ortalama İndirim Oranı" ⊃ "İndirim Oranı")
+    for (const n of names) {
+      const h = hnorm(n);
+      if (h.length < 8) continue;
+      // birden fazla başlık içeriyorsa en kısası (en az ek kelime) seçilir
+      let best = -1;
+      header.forEach((x, i) => { if (x && x.includes(h) && (best < 0 || x.length < header[best].length)) best = i; });
+      if (best >= 0) return best;
+    }
     return null;
   };
   const idx = {};

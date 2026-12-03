@@ -191,7 +191,10 @@ def save_settings(durumlar=None, gizli_alanlar=None, buyer_gruplar=None,
 def _hnorm(s) -> str:
     """Başlık eşleştirme: _norm + boşluk/alt çizgi/nokta/tire yok sayılır
     (" OptionKod" = "Option Kod")."""
-    return re.sub(r"[\s_.\-]+", "", _norm(s))
+    import unicodedata
+    s = unicodedata.normalize("NFD", _norm(s).replace("ı", "i"))
+    s = "".join(c for c in s if not unicodedata.combining(c))   # " UrunAd " = "Ürün Ad"
+    return re.sub(r"[\s_.\-%]+", "", s)
 
 
 def _norm(s) -> str:
@@ -276,7 +279,7 @@ COL_ALIASES = {
              "Reyon Stok Ortalaması", "Stok Ortalaması", "Reyon Stok"],
     "satis": ["Satış Adet", "Satış Adet2", "Satış Adedi", "Satış"],
     "devir": ["Devir Hızı", "Devir"],
-    "indirim": ["İndirim Oranı", "İndirim Oran", "İndirim %", "İndirim"],
+    "indirim": ["İndirim Oranı", "Ortalama İndirim Oranı", "İndirim Oran", "İndirim %", "İndirim"],
     "merch_alt_grup": ["Merch Alt Grup", "Gelecek Dönem Merch Alt Grup", "Merch Alt Grubu"],
     "klasman": ["Gelecek Dönem Ürün Klasman", "Ürün Klasman", "Klasman"],
 }
@@ -317,8 +320,16 @@ def read_options(xlsx_path, durumlar, buyer_gruplar=None, klasman_kelimeler=None
 
     idx = {}
     for key, (_, col) in FIELDS.items():
-        idx[key] = next((header.index(_hnorm(n)) for n in COL_ALIASES.get(key, [col])
-                         if _hnorm(n) in header), None)
+        names = COL_ALIASES.get(key, [col])
+        idx[key] = next((header.index(_hnorm(n)) for n in names if _hnorm(n) in header), None)
+        if idx[key] is None:
+            # Tam eşleşme yoksa: uzun adı içeren başlık ("Ortalama İndirim Oranı" ⊃ "İndirim Oranı")
+            for n in names:
+                hn = _hnorm(n)
+                hits = [i for i, h in enumerate(header) if len(hn) >= 8 and h and hn in h]
+                if hits:  # birden fazla başlık içeriyorsa en kısası
+                    idx[key] = min(hits, key=lambda i: len(header[i]))
+                    break
     oc = opt_cols(header)
     missing = (([] if oc["ok"] else ["Option Kod (ya da Model Kod + Renk Kod)"])
                + ([] if idx["durum"] is not None else [FIELDS["durum"][1]]))
