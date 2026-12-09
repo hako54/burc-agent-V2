@@ -47,7 +47,6 @@ from services import heygen
 
 log = logging.getLogger(__name__)
 
-UPLOAD_URL = "https://upload.heygen.com/v1/asset"
 
 MOTION_PROMPT = (
     "A warm, charismatic female astrologer speaks directly to the camera "
@@ -209,19 +208,21 @@ def save_clip(key: str, src_path: str) -> None:
 
 
 def _upload_audio(audio_path: str) -> str:
+    """Sesi HeyGen'e yükler, asset id döner. 28 Kasım'dan beri eski
+    /v1/asset kapalı (HTTP 410) → yeni POST /v3/assets (multipart)."""
     with open(audio_path, "rb") as f:
         data = f.read()
     r = requests.post(
-        UPLOAD_URL,
-        headers={"X-Api-Key": heygen._api_key(),
-                 "Content-Type": "audio/mpeg"},
-        data=data,
-        timeout=60,
+        f"{heygen.API_BASE}/v3/assets",
+        headers={"X-Api-Key": heygen._api_key()},
+        files={"file": (os.path.basename(audio_path), data, "audio/mpeg")},
+        timeout=90,
     )
-    if r.status_code != 200:
+    if r.status_code not in (200, 201):
         raise RuntimeError(
             f"HeyGen ses yükleme HTTP {r.status_code}: {r.text[:300]}")
-    asset_id = (r.json().get("data") or {}).get("id")
+    d = r.json().get("data") or r.json()
+    asset_id = d.get("asset_id") or d.get("id")
     if not asset_id:
         raise RuntimeError(f"HeyGen ses yükleme id dönmedi: {r.text[:300]}")
     return asset_id

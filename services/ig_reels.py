@@ -155,7 +155,7 @@ def render_text_reel(title: str, lines: list, visual_queries: list,
     clip = VideoClip(make_frame, duration=total)
     music = pick_music(music_hint)
     if music:
-        a = AudioFileClip(music)
+        a = a_src = AudioFileClip(music)
         # Kütüphane parçalarında uzun girişi atla
         from services import music_lib
         if str(music).startswith(str(music_lib.music_dir())):
@@ -167,11 +167,19 @@ def render_text_reel(title: str, lines: list, visual_queries: list,
         a = a.subclip(0, total).audio_fadein(0.8).audio_fadeout(1.5)
         clip = clip.set_audio(a.volumex(0.9))
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    clip.write_videofile(output_path, fps=FPS, codec="libx264",
-                         audio_codec="aac", logger=None, threads=4,
-                         preset="veryfast",
-                         ffmpeg_params=["-crf", "24", "-pix_fmt", "yuv420p",
-                                        "-movflags", "+faststart"])
+    try:
+        clip.write_videofile(output_path, fps=FPS, codec="libx264",
+                             audio_codec="aac", logger=None, threads=4,
+                             preset="veryfast",
+                             ffmpeg_params=["-crf", "24", "-pix_fmt",
+                                            "yuv420p", "-movflags",
+                                            "+faststart"])
+    finally:
+        if music:
+            try:
+                a_src.close()
+            except Exception:
+                pass
     log.info(f"📸 Instagram Reels hazır: {output_path} ({total:.1f}s)")
     return output_path
 
