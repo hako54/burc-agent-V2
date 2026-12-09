@@ -477,26 +477,43 @@ def repair_replies(dry_run: bool = False) -> list:
         ts = datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z")
         if ts < since or not m.get("comments_count"):
             continue
-        for c in _all_comments(instagram, m["id"],
-                               "id,text,username,replies{id,username,text}"):
+        cs = _all_comments(instagram, m["id"],
+                           "id,text,username,parent_id,"
+                           "replies{id,username,text}")
+        mine = []
+        for c in cs:
+            if c.get("username") == my_name:
+                mine.append((c, c.get("parent_id")))
             for r in (c.get("replies") or {}).get("data", []):
-                t = r.get("text") or ""
-                if r.get("username") != my_name:
-                    continue
-                if not (t.lstrip().startswith(("{", "```")) or '"cevap"' in t
-                        or "NOT_A_NAME" in t):
-                    continue
-                fixed = unwrap_text(t)
-                out.append({"old": t[:120], "new": fixed})
-                if dry_run:
-                    continue
+                if r.get("username") == my_name:
+                    mine.append((r, c["id"]))
+        seen = set()
+        for r, parent in mine:
+            if r["id"] in seen:
+                continue
+            seen.add(r["id"])
+            t = r.get("text") or ""
+            if not (t.lstrip().startswith(("{", "```")) or '"cevap"' in t
+                    or "NOT_A_NAME" in t):
+                continue
+            if not parent:
                 try:
-                    instagram._api("DELETE", r["id"])
-                except Exception as e:
-                    log.warning(f"Bozuk cevap silinemedi: {e}")
-                    continue
-                if fixed and "NOT_A_NAME" not in fixed and fixed != "SKIP":
-                    instagram._api("POST", f"{c['id']}/replies",
-                                   message=fixed[:1000])
-                log.info(f"🛠️ Bozuk cevap düzeltildi: {c['id']}")
+                    parent = instagram._api("GET", r["id"],
+                                            fields="parent_id").get("parent_id")
+                except Exception:
+                    parent = None
+            fixed = unwrap_text(t)
+            out.append({"old": t[:120], "new": fixed, "parent": parent})
+            if dry_run:
+                continue
+            try:
+                instagram._api("DELETE", r["id"])
+            except Exception as e:
+                log.warning(f"Bozuk cevap silinemedi: {e}")
+                continue
+            if parent and fixed and "NOT_A_NAME" not in fixed \
+                    and fixed != "SKIP":
+                instagram._api("POST", f"{parent}/replies",
+                               message=fixed[:1000])
+            log.info(f"🛠️ Bozuk cevap düzeltildi: {r['id']}")
     return out
