@@ -1014,6 +1014,8 @@ def presenter_klipler_page():
 @app.route("/api/presenter/library")
 def presenter_library_list():
     from services import presenter
+    if not presenter.library_list("outro"):
+        presenter.library_clip("outro")  # eski kapanışları kopyalar
     return jsonify({k: [p.name for p in presenter.library_list(k)]
                     for k in presenter.LIBRARY_KINDS})
 
