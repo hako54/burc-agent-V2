@@ -100,8 +100,8 @@ biliyorsan bir cümleyle söyle (bilmiyorsan uydurma, atla). Sayının
 kişiliğe ve aşka etkisini anlat. Sonunda: "Günlük burç yorumların için
 takipte kal 💫" Emojiyi az kullan. Sadece mesaj metnini yaz."""
     try:
-        from services.content import call_llm_with_fallback
-        text, _ = call_llm_with_fallback(prompt, max_tokens=500)
+        from services.content import llm_text
+        text = llm_text(prompt, max_tokens=500)
         text = text.strip().strip('"')
         if NOT_A_NAME in text:
             text = NOT_A_NAME
