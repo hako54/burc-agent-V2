@@ -90,15 +90,15 @@ def upload_to_heygen(name: str, group_id: str = "") -> dict:
     group_id = group_id or os.environ.get(
         "HEYGEN_LOOK_GROUP_ID", "") or presenter.avatar_id()
     # 1) Görseli asset olarak yükle → image_key
-    r = requests.post("https://upload.heygen.com/v1/asset",
-                      headers={"X-Api-Key": heygen._api_key(),
-                               "Content-Type": "image/jpeg"},
-                      data=raw, timeout=120)
-    if r.status_code != 200:
+    r = requests.post(f"{heygen.API_BASE}/v3/assets",
+                      headers={"X-Api-Key": heygen._api_key()},
+                      files={"file": (f"{name}.jpg", raw, "image/jpeg")},
+                      timeout=120)
+    if r.status_code not in (200, 201):
         raise RuntimeError(f"HeyGen görsel yükleme HTTP {r.status_code}: "
                            f"{r.text[:300]}")
     d = r.json().get("data") or {}
-    key = d.get("image_key")
+    key = d.get("image_key") or d.get("asset_id") or d.get("id")
     if not key:
         raise RuntimeError(f"image_key dönmedi: {r.text[:300]}")
     before = {l["id"] for l in heygen.list_avatar_group_looks(group_id)}

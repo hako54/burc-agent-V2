@@ -69,34 +69,47 @@ def _gemini():
                                   else f"HTTP {r.status_code}")
 
 
+def _tmp(name: str) -> str:
+    d = _data() / "tmp"
+    d.mkdir(parents=True, exist_ok=True)
+    return str(d / name)
+
+
 def _elevenlabs():
     key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     if not key:
         return False, "ELEVENLABS_API_KEY yok"
     r = requests.get("https://api.elevenlabs.io/v1/user/subscription",
                      headers={"xi-api-key": key}, timeout=20)
-    if r.status_code != 200:
-        return False, f"HTTP {r.status_code}"
-    d = r.json()
-    used, lim = d.get("character_count", 0), d.get("character_limit", 0) or 1
-    left = lim - used
-    reset = d.get("next_character_count_reset_unix")
-    when = (datetime.fromtimestamp(reset).strftime("%d.%m") if reset else "?")
-    pct = left * 100 // lim
-    return pct >= 15, f"kalan {left:,} karakter (%{pct}), yenilenme {when}"
+    if r.status_code == 200:
+        d = r.json()
+        used, lim = d.get("character_count", 0), d.get("character_limit", 0) or 1
+        left = lim - used
+        reset = d.get("next_character_count_reset_unix")
+        when = (datetime.fromtimestamp(reset).strftime("%d.%m")
+                if reset else "?")
+        pct = left * 100 // lim
+        return pct >= 15, f"kalan {left:,} karakter (%{pct}), yenilenme {when}"
+    # Anahtarın kota okuma izni yoksa gerçek bir kısa seslendirme dene
+    from services.tts import generate_tts
+    path = _tmp("health_tts.mp3")
+    generate_tts("Test.", path)
+    ok = os.path.exists(path) and os.path.getsize(path) > 500
+    return ok, ("seslendirme çalışıyor (kota bilgisi okunamadı)" if ok
+                else "seslendirme üretilemedi")
 
 
 def _heygen():
-    from services import heygen
-    r = requests.get(f"{heygen.API_BASE}/v2/user/remaining_quota",
-                     headers=heygen._headers(json_content=False), timeout=20)
-    if r.status_code != 200:
-        return False, f"HTTP {r.status_code}"
-    d = (r.json().get("data") or {})
-    q = d.get("remaining_quota")
-    if q is None:
-        return True, json.dumps(d)[:120]
-    return q > 300, f"kalan kota {q}"
+    """Astrolog klipleri için ses yüklemeyi gerçekten dener (28 Kasım'da
+    HeyGen eski yükleme adresini kapatmıştı)."""
+    import subprocess
+    from services import presenter
+    path = _tmp("health_silence.mp3")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                    "anullsrc=r=22050:cl=mono", "-t", "1", path],
+                   check=True, timeout=30)
+    aid = presenter._upload_audio(path)
+    return True, f"ses yükleme çalışıyor ({aid[:8]}…)"
 
 
 def _youtube():
@@ -179,9 +192,28 @@ def _bad_replies():
 
 
 def _disk():
-    total, used, free = shutil.disk_usage(_data())
-    return free > 1_000_000_000, (f"boş {free // 1_000_000_000} GB / "
-                                   f"{total // 1_000_000_000} GB")
+    total = 0
+    for p in _data().rglob("*"):
+        try:
+            if p.is_file():
+                total += p.stat().st_size
+        except Exception:
+            pass
+    return total < 4_000_000_000, f"veri klasörü {total / 1e9:.2f} GB"
+
+
+def _processes():
+    """Kapatılmayan ffmpeg süreçleri birikince render'lar düşüyordu."""
+    n = 0
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            try:
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    if b"ffmpeg" in f.read():
+                        n += 1
+            except Exception:
+                pass
+    return n < 15, f"açık ffmpeg süreci: {n}"
 
 
 CHECKS = [
@@ -190,7 +222,7 @@ CHECKS = [
     ("YouTube", _youtube), ("Instagram", _instagram),
     ("Burç videoları", _burc_production), ("Söz videoları", _soz_production),
     ("Instagram gönderileri", _ig_posts), ("Yorum cevapları", _bad_replies),
-    ("Disk", _disk),
+    ("Disk", _disk), ("Süreçler", _processes),
 ]
 
 

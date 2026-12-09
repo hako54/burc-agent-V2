@@ -840,7 +840,7 @@ def _make_presenter_clip(video_path: str, title: str, subtitle: str,
     hook verilirse yazılar ilk karede tam görünür (Shorts akışında
     izleyicinin gördüğü ilk an). still_path verilirse kapak için yazısız
     bir sunucu karesi kaydedilir."""
-    src = VideoFileClip(video_path)
+    src = _track(VideoFileClip(video_path))
     layer = _presenter_label_layer(title, subtitle, accent_hex, top, hook)
     rgb, alpha = layer[..., :3], layer[..., 3:4]
     last_t = max(0.0, src.duration - 0.05)
@@ -942,7 +942,44 @@ def _fetch_presenter(jobs: dict, tmp_prefix: str, key: str, title: str,
         return None
 
 
+
+# ── Açılan klipler (ffmpeg süreçleri) render sonunda kapatılır ──────
+# Kapatılmayan VideoFileClip/AudioFileClip'ler arka planda ffmpeg süreci
+# bırakıyordu; günler içinde birikip "pthread_create failed" ile render'ları
+# düşürüyordu.
+import threading as _threading
+_tl = _threading.local()
+
+
+def _track(clip):
+    lst = getattr(_tl, "clips", None)
+    if lst is not None:
+        lst.append(clip)
+    return clip
+
+
+def _close_tracked():
+    for c in getattr(_tl, "clips", None) or []:
+        try:
+            c.close()
+        except Exception:
+            pass
+    _tl.clips = None
+
+
 def render_video(content: dict, output_path: str,
+                 sign_key: Optional[str] = None,
+                 voice_config: dict = None) -> str:
+    """Content dict'ten video render eder; açılan tüm klipleri sonunda
+    (hata olsa da) kapatır."""
+    _tl.clips = []
+    try:
+        return _render_video_impl(content, output_path, sign_key, voice_config)
+    finally:
+        _close_tracked()
+
+
+def _render_video_impl(content: dict, output_path: str,
                  sign_key: Optional[str] = None,
                  voice_config: dict = None) -> str:
     """Content dict'ten video render eder ve kaydeder.
@@ -1044,7 +1081,7 @@ def render_video(content: dict, output_path: str,
     generate_tts(intro_text, intro_tts_path, voice_config=voice_config)
     if cancel_mgr and sign_key:
         cancel_mgr.record_tts(sign_key, len(intro_text))
-    intro_audio = AudioFileClip(intro_tts_path)
+    intro_audio = _track(AudioFileClip(intro_tts_path))
     intro_dur = max(intro_audio.duration + 0.8, 3.0)
 
     # AI sunucu: HeyGen üretimi birkaç dakika sürer; şimdi başlatıp
@@ -1065,7 +1102,7 @@ def render_video(content: dict, output_path: str,
         if cancel_mgr and sign_key:
             cancel_mgr.record_tts(sign_key, len(text))
         seg_tts_paths.append(tts_p)
-        aclip = AudioFileClip(tts_p)
+        aclip = _track(AudioFileClip(tts_p))
         sd = max(3.0, aclip.duration + 0.6)
         seg_audio_clips.append(aclip)
         seg_durations.append(sd)
@@ -1105,7 +1142,7 @@ def render_video(content: dict, output_path: str,
         bpaths = content.get("segment_videos") or []
         if i < len(bpaths) and bpaths[i]:
             try:
-                broll = VideoFileClip(bpaths[i], audio=False)
+                broll = _track(VideoFileClip(bpaths[i], audio=False))
             except Exception as e:
                 log.warning(f"Stok video açılamadı ({bpaths[i]}): {e}")
 
@@ -1226,7 +1263,7 @@ def render_video(content: dict, output_path: str,
     music_path = _find_bg_music(full_dur)
     if music_path and os.path.exists(music_path):
         try:
-            music = AudioFileClip(music_path)
+            music = _track(AudioFileClip(music_path))
             if music.duration < full_dur:
                 loops = int(np.ceil(full_dur / music.duration)) + 1
                 music = concatenate_audioclips([music] * loops)
