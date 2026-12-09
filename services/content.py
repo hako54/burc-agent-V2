@@ -165,10 +165,22 @@ def _extract_by_regex(text: str) -> dict:
     return result if result else None
 
 
-def llm_text(prompt: str, max_tokens: int = 500) -> str:
-    """Düz metin isteyen çağrılar için. Yedek modeller (Gemini/Groq) JSON
-    modunda çalıştığından {"cevap": "..."} gibi dönebilir; içindeki metin
-    çıkarılır, kod bloğu ve tırnaklar temizlenir."""
+def llm_text(prompt: str, max_tokens: int = 500, free_first: bool = True
+             ) -> str:
+    """Düz metin isteyen kısa çağrılar (yorum cevabı, DM, isim analizi).
+    free_first: önce ücretsiz modeller (Gemini → Groq), Claude yalnızca
+    son yedek. Gemini/Groq JSON modunda {"cevap": "..."} dönebilir; içindeki
+    metin çıkarılır. LLM_TEXT_FREE_FIRST=0 ile Claude önce denenir."""
+    if free_first and os.environ.get("LLM_TEXT_FREE_FIRST", "1") != "0":
+        for name, fn in (("Gemini", _call_gemini), ("Groq", _call_groq)):
+            try:
+                raw = fn(prompt, max_tokens)
+                if raw:
+                    out = unwrap_text(raw)
+                    if out:
+                        return out
+            except Exception as e:
+                log.warning(f"  ⚠ {name} (ücretsiz) başarısız: {str(e)[:150]}")
     raw, _ = call_llm_with_fallback(prompt, max_tokens=max_tokens)
     return unwrap_text(raw)
 
