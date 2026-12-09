@@ -1005,6 +1005,59 @@ def weekend_list_publish():
     return jsonify({"status": "publishing"})
 
 
+@app.route("/presenter-klipler")
+def presenter_klipler_page():
+    """HeyGen web uygulamasında üretilen astrolog kliplerini yükleme sayfası."""
+    return render_template("presenter_klipler.html")
+
+
+@app.route("/api/presenter/library")
+def presenter_library_list():
+    from services import presenter
+    return jsonify({k: [p.name for p in presenter.library_list(k)]
+                    for k in presenter.LIBRARY_KINDS})
+
+
+@app.route("/api/presenter/library/<kind>", methods=["POST"])
+def presenter_library_upload(kind):
+    """Klip yükler (multipart 'file'); 9:16'ya uymasa da sistem kırpar."""
+    import re as _re
+    import time as _time
+    from services import presenter
+    if kind not in presenter.LIBRARY_KINDS:
+        return jsonify({"error": "Geçersiz tür"}), 400
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error": "Dosya yok"}), 400
+    base = _re.sub(r"[^A-Za-z0-9_-]", "_", os.path.splitext(f.filename or "klip")[0])[:40]
+    d = presenter.library_dir(kind)
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f".{base}.upload"
+    f.save(str(tmp))
+    dst = d / f"{int(_time.time())}_{base}.mp4"
+    # Her biçimi (mov vb.) mp4'e çevir; ses korunur
+    import subprocess
+    r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(tmp),
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+                        "-c:a", "aac", "-movflags", "+faststart", str(dst)],
+                       capture_output=True, timeout=600)
+    tmp.unlink(missing_ok=True)
+    if r.returncode != 0 or not dst.exists():
+        return jsonify({"error": "Video okunamadı: "
+                        + r.stderr.decode(errors="ignore")[:200]}), 400
+    return jsonify({"saved": dst.name})
+
+
+@app.route("/api/presenter/library/<kind>/<name>", methods=["DELETE"])
+def presenter_library_delete(kind, name):
+    from services import presenter
+    p = presenter.library_dir(kind) / os.path.basename(name)
+    if kind in presenter.LIBRARY_KINDS and p.exists():
+        p.unlink()
+        return jsonify({"deleted": name})
+    return jsonify({"error": "Bulunamadı"}), 404
+
+
 @app.route("/api/presenter/looks", methods=["GET", "POST"])
 def presenter_looks():
     """GET: kayıtlı ortamlar. POST {url, name, caption}: adayı kaydedip

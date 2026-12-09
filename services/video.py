@@ -896,6 +896,13 @@ def _start_presenter(content: dict, tmp_prefix: str, intro_tts_path: str,
             jobs[f"{part}_cached"] = hit
             log.info(f"🎭 Sunucu {label} önbellekten ({key})")
             continue
+        kind = presenter.library_kind(part, content)
+        lib = presenter.library_clip(kind) if kind else None
+        if lib and (presenter.prefer_library() or presenter.blocked()):
+            jobs[f"{part}_cached"] = lib
+            log.info(f"🎭 Sunucu {label} kütüphaneden "
+                     f"({os.path.basename(lib)})")
+            continue
         if presenter.blocked():
             log.warning(f"🎭 HeyGen kredisi yakın zamanda bitti — "
                         f"sunucu {label} atlanıyor")
@@ -913,6 +920,9 @@ def _start_presenter(content: dict, tmp_prefix: str, intro_tts_path: str,
         except Exception as e:
             log.warning(f"🎭 Sunucu {label} başlatılamadı: {e}")
             presenter.report_failure(label, title, e)
+            if lib:
+                jobs[f"{part}_cached"] = lib
+                log.info(f"🎭 Sunucu {label} kütüphaneden (yedek)")
     return jobs
 
 
@@ -1214,9 +1224,14 @@ def _render_video_impl(content: dict, output_path: str,
                                    still_path=still)
         if p_intro is not None and os.path.exists(still):
             content["presenter_frame"] = still
+        if content.get("sign_name"):
+            # Kova'da viral olan çağrı: ekranda da yazsın
+            o_title, o_sub = ("Aldım, kabul ediyorum 💜",
+                              "Yorumlara yaz · Arkadaşına gönder")
+        else:
+            o_title, o_sub = "Abone ol 🔔", outro_sub
         p_outro = _fetch_presenter(presenter_jobs, tmp_prefix, "outro",
-                                   "Abone ol 🔔", outro_sub, accent,
-                                   top=False)
+                                   o_title, o_sub, accent, top=False)
 
     if p_intro is not None:
         intro_clip = p_intro
