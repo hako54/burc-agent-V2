@@ -294,6 +294,7 @@ def _generate(asset_id: str, title: str, background_url: str,
 def _generate_v3(asset_id: str, title: str, background_url: str,
                  look_id: str, use_iv: bool) -> str:
     payload = {
+        "type": "avatar",
         "avatar_id": look_id,
         "audio_asset_id": asset_id,
         "title": title[:100],
