@@ -165,6 +165,10 @@ def _extract_by_regex(text: str) -> dict:
     return result if result else None
 
 
+import threading as _threading
+_text_mode = _threading.local()  # True iken Gemini/Groq JSON modu kapalı
+
+
 def llm_text(prompt: str, max_tokens: int = 500, free_first: bool = True
              ) -> str:
     """Düz metin isteyen kısa çağrılar (yorum cevabı, DM, isim analizi).
@@ -172,15 +176,20 @@ def llm_text(prompt: str, max_tokens: int = 500, free_first: bool = True
     son yedek. Gemini/Groq JSON modunda {"cevap": "..."} dönebilir; içindeki
     metin çıkarılır. LLM_TEXT_FREE_FIRST=0 ile Claude önce denenir."""
     if free_first and os.environ.get("LLM_TEXT_FREE_FIRST", "1") != "0":
-        for name, fn in (("Gemini", _call_gemini), ("Groq", _call_groq)):
-            try:
-                raw = fn(prompt, max_tokens)
-                if raw:
-                    out = unwrap_text(raw)
-                    if out:
-                        return out
-            except Exception as e:
-                log.warning(f"  ⚠ {name} (ücretsiz) başarısız: {str(e)[:150]}")
+        _text_mode.on = True
+        try:
+            for name, fn in (("Gemini", _call_gemini), ("Groq", _call_groq)):
+                try:
+                    raw = fn(prompt, max_tokens)
+                    if raw:
+                        out = unwrap_text(raw)
+                        if out:
+                            return out
+                except Exception as e:
+                    log.warning(f"  ⚠ {name} (ücretsiz) başarısız: "
+                                f"{str(e)[:150]}")
+        finally:
+            _text_mode.on = False
     raw, _ = call_llm_with_fallback(prompt, max_tokens=max_tokens)
     return unwrap_text(raw)
 
@@ -346,6 +355,8 @@ def _gemini_generate(model: str, prompt: str, max_tokens: int,
         "maxOutputTokens": max_tokens,
         "responseMimeType": "application/json",
     }
+    if getattr(_text_mode, "on", False):
+        generation_config.pop("responseMimeType")
     if model.startswith("gemini-2.5"):
         # 2.5'te düşünme token'ları maxOutputTokens'tan yer; kapatıyoruz
         generation_config["thinkingConfig"] = {"thinkingBudget": 0}
@@ -451,6 +462,10 @@ def _groq_generate(model: str, prompt: str, max_tokens: int, api_key: str):
         "max_tokens": max_tokens,
         "response_format": {"type": "json_object"},
     }
+    if getattr(_text_mode, "on", False):
+        payload.pop("response_format")
+        payload["messages"][0]["content"] = ("Sadece istenen metni yaz, "
+                                             "açıklama ekleme.")
     if "gpt-oss" in model:
         # gpt-oss akıl yürütme token'ları da max_tokens'tan yer
         payload["reasoning_effort"] = "low"
