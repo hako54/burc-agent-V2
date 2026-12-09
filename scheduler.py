@@ -319,6 +319,21 @@ def start_scheduler():
     except Exception as e:
         log.warning(f"Yedek zamanlaması kurulamadı: {e}")
 
+    # Haftalık sağlık kontrolü → Telegram raporu
+    try:
+        from services import health
+        hh, hm = map(int, os.environ.get("HEALTH_TIME", "09:40").split(":"))
+        hday = os.environ.get("HEALTH_DAY", "mon")
+        scheduler.add_job(
+            health.scheduled_job,
+            CronTrigger(day_of_week=hday, hour=hh, minute=hm, timezone=tz),
+            id="weekly_health", name="Haftalık sağlık kontrolü",
+            misfire_grace_time=6 * 3600, replace_existing=True,
+        )
+        log.info(f"📅 Haftalık sağlık kontrolü: {hday} {hh:02d}:{hm:02d}")
+    except Exception as e:
+        log.warning(f"Sağlık kontrolü zamanlanamadı: {e}")
+
     # Gök olayları: her gün IG_ASTRO_TIME'da yarınki olaylar için Reels
     try:
         ah, am = map(int, os.environ.get("IG_ASTRO_TIME", "13:00").split(":"))

@@ -1156,6 +1156,29 @@ def instagram_dm_send():
         return jsonify({"error": str(e)[:400]}), 400
 
 
+@app.route("/api/instagram/comments/repair", methods=["GET", "POST"])
+def instagram_comments_repair():
+    """GET: JSON olarak bozuk giden cevapları listeler; POST: düzeltir."""
+    from services import ig_comments
+    try:
+        return jsonify(ig_comments.repair_replies(
+            dry_run=request.method == "GET"))
+    except Exception as e:
+        return jsonify({"error": str(e)[:400]}), 500
+
+
+@app.route("/api/health/report", methods=["GET", "POST"])
+def health_report():
+    """GET: sağlık kontrolünü çalıştırıp sonucu döner; POST: Telegram'a da
+    gönderir."""
+    from services import health
+    res = health.run()
+    if request.method == "POST":
+        from telegram_bot import send as tg_send
+        tg_send(res["text"])
+    return jsonify(res)
+
+
 @app.route("/api/instagram/comments/run", methods=["POST"])
 def instagram_comments_run():
     """Yorum cevaplamayı hemen bir kez çalıştırır (test için)."""

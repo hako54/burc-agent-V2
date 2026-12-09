@@ -110,8 +110,8 @@ def _sign_message(key: str, st: dict) -> str:
             and cache[key].get("v") == 5):
         return cache[key]["text"]
     info = get_sign(key)
-    from services.content import call_llm_with_fallback
-    text, _ = call_llm_with_fallback(
+    from services.content import llm_text
+    text = llm_text(
         f"""Sen "Günlük Burç" Instagram hesabının astroloğusun. Bir takipçin
 bir videonun altına sadece burcunu yazdı: {info['name']}. Ona yorumun altında
 cevap olarak {tr_date()} günü için {info['name']} burcuna özel EN FAZLA 2 kısa
@@ -159,9 +159,9 @@ def _general_reply(comment: str) -> str:
     text = (comment or "").strip()
     if not text or "http" in text.lower() or "www." in text.lower():
         return None
-    from services.content import call_llm_with_fallback
+    from services.content import llm_text
     try:
-        out, _ = call_llm_with_fallback(
+        out = llm_text(
             f"""Bir burç/astroloji Instagram hesabının videosuna şu yorum
 yapıldı: "{text[:300]}"
 Hesap adına yorumun altına yazılacak KISA bir cevap yaz: en fazla 8 kelime,
@@ -458,4 +458,45 @@ def fix_misread_signs(dry_run: bool = False) -> list:
             st["fixed"].append(cid)
             _save_state(st)
             log.info(f"🙏 Yanlış cevap düzeltildi: {cid} ({text[:30]})")
+    return out
+
+
+def repair_replies(dry_run: bool = False) -> list:
+    """Yedek modelin JSON biçiminde döndürdüğü için bozuk giden cevapları
+    ({"cevap": "..."}) siler ve düz metin hâliyle yeniden yazar."""
+    from services import instagram
+    from services.content import unwrap_text
+    me = instagram.account_info()
+    uid, my_name = str(me.get("user_id")), me.get("username", "")
+    since = datetime.now(timezone.utc) - timedelta(days=LOOKBACK_DAYS)
+    media = instagram._api("GET", f"{uid}/media",
+                           fields="id,timestamp,comments_count",
+                           limit=80).get("data", [])
+    out = []
+    for m in media:
+        ts = datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z")
+        if ts < since or not m.get("comments_count"):
+            continue
+        for c in _all_comments(instagram, m["id"],
+                               "id,text,username,replies{id,username,text}"):
+            for r in (c.get("replies") or {}).get("data", []):
+                t = r.get("text") or ""
+                if r.get("username") != my_name:
+                    continue
+                if not (t.lstrip().startswith(("{", "```")) or '"cevap"' in t
+                        or "NOT_A_NAME" in t):
+                    continue
+                fixed = unwrap_text(t)
+                out.append({"old": t[:120], "new": fixed})
+                if dry_run:
+                    continue
+                try:
+                    instagram._api("DELETE", r["id"])
+                except Exception as e:
+                    log.warning(f"Bozuk cevap silinemedi: {e}")
+                    continue
+                if fixed and "NOT_A_NAME" not in fixed and fixed != "SKIP":
+                    instagram._api("POST", f"{c['id']}/replies",
+                                   message=fixed[:1000])
+                log.info(f"🛠️ Bozuk cevap düzeltildi: {c['id']}")
     return out

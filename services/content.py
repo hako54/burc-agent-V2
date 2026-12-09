@@ -165,6 +165,45 @@ def _extract_by_regex(text: str) -> dict:
     return result if result else None
 
 
+def llm_text(prompt: str, max_tokens: int = 500) -> str:
+    """Düz metin isteyen çağrılar için. Yedek modeller (Gemini/Groq) JSON
+    modunda çalıştığından {"cevap": "..."} gibi dönebilir; içindeki metin
+    çıkarılır, kod bloğu ve tırnaklar temizlenir."""
+    raw, _ = call_llm_with_fallback(prompt, max_tokens=max_tokens)
+    return unwrap_text(raw)
+
+
+def unwrap_text(raw: str) -> str:
+    t = (raw or "").strip()
+    t = re.sub(r"^```(?:json|text)?\s*", "", t, flags=re.I)
+    t = re.sub(r"\s*```$", "", t).strip()
+    if t[:1] in "{[":
+        try:
+            obj = json.loads(t)
+        except Exception:
+            obj = None
+        def first_str(o):
+            if isinstance(o, str):
+                return o
+            if isinstance(o, dict):
+                for v in o.values():
+                    r = first_str(v)
+                    if r:
+                        return r
+            if isinstance(o, list):
+                for v in o:
+                    r = first_str(v)
+                    if r:
+                        return r
+            return ""
+        if obj is not None:
+            t = first_str(obj) or ""
+        else:
+            m = re.search(r'"[^"]+"\s*:\s*"((?:[^"\\]|\\.)*)"', t)
+            t = m.group(1) if m else ""
+    return t.strip().strip('"').strip()
+
+
 def call_llm_with_fallback(prompt: str, max_tokens: int = 2500):
     """Sıralı olarak Claude → Gemini → Groq dener.
     (raw_text, provider_name) döner.
