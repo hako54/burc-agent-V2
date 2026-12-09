@@ -144,20 +144,33 @@ def generate_video(
 def get_video_status(video_id: str) -> dict:
     """Video durumunu çeker. Dönüş: {status, video_url, error, ...}
 
+    Önce v3 (GET /v3/videos/{id}); eski v1 video_status.get yedek.
     status değerleri: 'pending', 'processing', 'completed', 'failed'
     """
-    r = requests.get(
+    r = requests.get(f"{API_BASE}/v3/videos/{video_id}",
+                     headers=_headers(json_content=False), timeout=30)
+    if r.status_code == 200:
+        d = r.json()
+        d = d.get("data", d) if isinstance(d, dict) else {}
+        st = (d.get("status") or "").lower()
+        if st in ("success", "done", "complete"):
+            st = "completed"
+        if st in ("error", "fail"):
+            st = "failed"
+        d["status"] = st
+        d["video_url"] = d.get("video_url") or d.get("url")
+        return d
+    r2 = requests.get(
         f"{API_BASE}/v1/video_status.get",
         headers=_headers(json_content=False),
         params={"video_id": video_id},
         timeout=30,
-        verify=False,
     )
-    if r.status_code != 200:
+    if r2.status_code != 200:
         raise RuntimeError(
-            f"HeyGen video_status HTTP {r.status_code}: {r.text[:200]}"
-        )
-    return r.json().get("data", {})
+            f"HeyGen video durumu: v3 HTTP {r.status_code} {r.text[:150]} / "
+            f"v1 HTTP {r2.status_code} {r2.text[:150]}")
+    return r2.json().get("data", {})
 
 
 def wait_for_video(

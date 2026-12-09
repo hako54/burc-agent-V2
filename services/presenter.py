@@ -273,6 +273,10 @@ def _generate(asset_id: str, title: str, background_url: str,
         payload["custom_motion_prompt"] = MOTION_PROMPT
     r = requests.post(f"{heygen.API_BASE}/v2/video/generate",
                       headers=heygen._headers(), json=payload, timeout=60)
+    if r.status_code == 410 or "retired" in r.text:
+        # 2026 sonunda v2 kapatıldı → v3 (fotoğraf avatarı + kendi sesimiz)
+        return _generate_v3(asset_id, title, background_url,
+                            avatar or avatar_id(), use_iv)
     if r.status_code != 200:
         raise RuntimeError(
             f"HeyGen video/generate HTTP {r.status_code}: {r.text[:300]}")
@@ -284,6 +288,34 @@ def _generate(asset_id: str, title: str, background_url: str,
         raise RuntimeError(f"HeyGen video_id dönmedi: {data}")
     log.info(f"🎭 Sunucu klibi başlatıldı ({title}, IV={use_iv}, "
              f"arka plan={'var' if background_url else 'yok'}): {video_id}")
+    return video_id
+
+
+def _generate_v3(asset_id: str, title: str, background_url: str,
+                 look_id: str, use_iv: bool) -> str:
+    payload = {
+        "avatar_id": look_id,
+        "audio_asset_id": asset_id,
+        "title": title[:100],
+        "resolution": "1080p",
+        "aspect_ratio": "9:16",
+    }
+    if use_iv:
+        payload["motion_prompt"] = MOTION_PROMPT
+    if background_url:
+        payload["background"] = {"type": "image", "url": background_url}
+        payload["remove_background"] = True
+    r = requests.post(f"{heygen.API_BASE}/v3/videos",
+                      headers=heygen._headers(), json=payload, timeout=60)
+    if r.status_code not in (200, 201, 202):
+        raise RuntimeError(
+            f"HeyGen v3/videos HTTP {r.status_code}: {r.text[:400]}")
+    data = r.json()
+    d = data.get("data") or data
+    video_id = d.get("video_id") or d.get("id")
+    if not video_id:
+        raise RuntimeError(f"HeyGen v3 video_id dönmedi: {str(data)[:300]}")
+    log.info(f"🎭 Sunucu klibi başlatıldı (v3, {title}): {video_id}")
     return video_id
 
 
