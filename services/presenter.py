@@ -358,3 +358,80 @@ def list_avatar_groups() -> list:
             item["looks_error"] = str(e)[:200]
         out.append(item)
     return out
+
+
+# ── Klip kütüphanesi (HeyGen API kredisi gerekmeden) ────────────────
+# HeyGen web uygulamasında elle üretilip yüklenen ya da önbellekteki eski
+# klipler. Türler:
+#   outro        günlük burç kapanışı
+#   liste_intro  özel liste videolarının açılışı
+LIBRARY_KINDS = {
+    "outro": "Günlük burç kapanışı",
+    "liste_intro": "Liste videosu açılışı",
+}
+
+_OLD_OUTROS = [
+    "Yorumu beğendiyseniz abone olmayı unutmayın. Yarın yıldızlarla "
+    "yeniden buluşalım!",
+    "Yarın yeni yorumlarla buradayım. Abone olun, yıldızlar sizinle olsun!",
+    "Bu enerjiyi bir arkadaşınızla paylaşın. Yarın görüşmek üzere, "
+    "yıldızlar sizinle olsun!",
+]
+
+
+def library_dir(kind: str) -> Path:
+    return Path(os.environ.get("DATA_DIR", "data")) / "presenter_library" / kind
+
+
+def library_list(kind: str) -> list:
+    d = library_dir(kind)
+    return sorted(p for p in d.glob("*.mp4") if p.stat().st_size > 10_000) \
+        if d.exists() else []
+
+
+def _seed_outros() -> None:
+    """Kütüphane boşsa önbellekteki eski burç kapanışlarını (abone olun…)
+    kütüphaneye kopyalar."""
+    try:
+        import channel_registry
+        ch = channel_registry.get_channel("burc") or {}
+    except Exception:
+        ch = {}
+    vc = {"voice_id": ch.get("voice_id"),
+          "stability": ch.get("voice_stability", 0.50),
+          "style": ch.get("voice_style", 0.35),
+          "speed": ch.get("voice_speed", 0.95)}
+    d = library_dir("outro")
+    for i, text in enumerate(_OLD_OUTROS, 1):
+        hit = cached_clip(cache_key("outro", text, vc))
+        if hit:
+            d.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(hit, d / f"eski_{i}.mp4")
+            log.info(f"🎭 Eski kapanış kütüphaneye eklendi: eski_{i}")
+
+
+def library_kind(part: str, content: dict):
+    if part == "outro" and content.get("sign_name"):
+        return "outro"
+    if part == "intro" and content.get("segment_header") \
+            and not content.get("sign_name"):
+        return "liste_intro"
+    return None
+
+
+def library_clip(kind: str):
+    """Kütüphaneden güne göre sırayla bir klip (yoksa None)."""
+    files = library_list(kind)
+    if not files and kind == "outro":
+        _seed_outros()
+        files = library_list(kind)
+    if not files:
+        return None
+    from datetime import date as _d
+    return str(files[_d.today().toordinal() % len(files)])
+
+
+def prefer_library() -> bool:
+    """Varsayılan: kütüphanede klip varsa HeyGen API'ye hiç gidilmez
+    (API kredisi harcanmaz). PRESENTER_PREFER_LIBRARY=0 ile kapatılır."""
+    return _flag("PRESENTER_PREFER_LIBRARY")

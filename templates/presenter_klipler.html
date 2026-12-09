@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astrolog Klipleri</title>
+<style>
+  :root { --bg:#120a1f; --card:#1e1333; --text:#f4effa; --muted:#b9a9d6; --gold:#e8c15a; }
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:720px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  p.lead { color:var(--muted); margin:0 0 20px; line-height:1.5; }
+  section { background:var(--card); border-radius:14px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:18px; margin:0 0 6px; color:var(--gold); }
+  .hint { color:var(--muted); font-size:14px; margin:0 0 12px; line-height:1.5; }
+  ul { list-style:none; padding:0; margin:0 0 12px; }
+  li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #2f2347; font-size:15px; word-break:break-all; }
+  button, label.btn { background:var(--gold); color:#1b1030; border:0; border-radius:10px; padding:10px 14px; font-weight:600; font-size:15px; cursor:pointer; }
+  button.del { background:#3a2a55; color:var(--text); padding:6px 10px; font-size:13px; }
+  input[type=file] { display:none; }
+  .status { font-size:14px; color:var(--muted); margin-top:8px; min-height:1em; }
+  video { width:100%; max-height:260px; border-radius:10px; margin-top:8px; background:#000; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎭 Astrolog Klipleri</h1>
+  <p class="lead">HeyGen web uygulamasında (app.heygen.com) Astrolog fotoğrafıyla ürettiğiniz dikey (9:16) videoları buraya yükleyin. Sistem bunları HeyGen API kredisi harcamadan sırayla kullanır.</p>
+  <div id="kinds"></div>
+</main>
+<script>
+const KINDS = {
+  outro: {title: "Günlük burç kapanışı", hint: "Örnek metin: “Bu mesaj sana geldiyse yorumlara aldım, kabul ediyorum yaz. Aynı burçtan bir arkadaşına da gönder. Yıldızlar seninle!”"},
+  liste_intro: {title: "Liste videosu açılışı", hint: "Örnek metin: “Bugün sizin için çok özel bir burç listesi hazırladım. Bakalım senin burcun listede mi?”"}
+};
+async function load() {
+  const r = await fetch("/api/presenter/library");
+  const data = await r.json();
+  const root = document.getElementById("kinds");
+  root.innerHTML = "";
+  for (const [kind, meta] of Object.entries(KINDS)) {
+    const files = data[kind] || [];
+    const sec = document.createElement("section");
+    sec.innerHTML = `<h2>${meta.title}</h2><p class="hint">${meta.hint}</p>
+      <ul>${files.length ? files.map(f => `<li><span>${f}</span><button class="del" data-k="${kind}" data-f="${f}">Sil</button></li>`).join("") : "<li><span>Henüz klip yok</span></li>"}</ul>
+      <label class="btn">＋ Klip yükle<input type="file" accept="video/mp4,video/quicktime" data-k="${kind}"></label>
+      <div class="status" id="st-${kind}"></div>`;
+    root.appendChild(sec);
+  }
+  root.querySelectorAll("input[type=file]").forEach(inp => inp.onchange = async () => {
+    const kind = inp.dataset.k, st = document.getElementById("st-" + kind);
+    if (!inp.files.length) return;
+    st.textContent = "Yükleniyor…";
+    const fd = new FormData(); fd.append("file", inp.files[0]);
+    const res = await fetch("/api/presenter/library/" + kind, {method: "POST", body: fd});
+    const j = await res.json().catch(() => ({}));
+    st.textContent = res.ok ? "Yüklendi ✅" : ("Hata: " + (j.error || res.status));
+    if (res.ok) setTimeout(load, 600);
+  });
+  root.querySelectorAll("button.del").forEach(b => b.onclick = async () => {
+    if (!confirm(b.dataset.f + " silinsin mi?")) return;
+    await fetch(`/api/presenter/library/${b.dataset.k}/${encodeURIComponent(b.dataset.f)}`, {method: "DELETE"});
+    load();
+  });
+}
+load();
+</script>
+</body>
+</html>
