@@ -683,17 +683,44 @@ def reject_pending(topic_key: str, channel_id: str = "burc",
 
 # ── Batch üretim ──────────────────────────────────────────────────
 
+DEFAULT_BURC_SLOTS = "07:00,08:30,10:30,12:00,14:30,16:00"
+
+
+def _slot_times(base_iso: str, n: int) -> list:
+    """base_iso tarihinde BURC_SLOTS saatleri (ISO, aynı saat dilimi).
+    BURC_SLOTS boşsa yayma yapılmaz."""
+    raw = os.environ.get("BURC_SLOTS", DEFAULT_BURC_SLOTS).strip()
+    if not base_iso or not raw:
+        return []
+    try:
+        base = datetime.fromisoformat(base_iso)
+        out = []
+        for hm in raw.split(",")[:n]:
+            h, m = map(int, hm.strip().split(":"))
+            out.append(base.replace(hour=h, minute=m, second=0,
+                                    microsecond=0).isoformat())
+        return out
+    except Exception as e:
+        log.warning(f"BURC_SLOTS okunamadı ({raw}): {e}")
+        return []
+
 def produce_topics(channel_id: str, topic_keys: list,
                    upload: bool = True, source: str = "web",
                    scheduled_publish_at: str = None) -> dict:
-    """Bir kanal için birden fazla konu üretir."""
+    """Bir kanal için birden fazla konu üretir. Zamanlanmış (scheduler)
+    üretimde videolar BURC_SLOTS saatlerine yayılır: art arda 5 dk arayla
+    atılan 6 video birbirini yiyordu (ortadakiler neredeyse hiç yayılmıyordu).
+    """
     success, failed = [], []
-    for topic_key in topic_keys:
+    slots = _slot_times(scheduled_publish_at, len(topic_keys)) \
+        if source == "scheduler" else []
+    for i, topic_key in enumerate(topic_keys):
         try:
             result = produce_content(
                 channel_id=channel_id, topic_key=topic_key,
                 upload=upload, source=source,
-                scheduled_publish_at=scheduled_publish_at,
+                scheduled_publish_at=(slots[i] if i < len(slots)
+                                      else scheduled_publish_at),
                 require_approval=False,
             )
             success.append(result)
