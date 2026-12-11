@@ -119,6 +119,36 @@ def _gemini_image(prompt: str) -> bytes:
     raise RuntimeError(" | ".join(errors))
 
 
+def _pollinations_image(prompt: str, seed: int) -> bytes:
+    """Ücretsiz, anahtarsız görsel üretimi (Pollinations.ai, Flux)."""
+    from urllib.parse import quote
+    r = requests.get(
+        f"https://image.pollinations.ai/prompt/{quote(prompt)}",
+        params={"width": 1080, "height": 1920, "nologo": "true",
+                "model": os.environ.get("POLLINATIONS_MODEL", "flux"),
+                "seed": seed, "enhance": "false"},
+        timeout=180)
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image"):
+        raise RuntimeError(f"Pollinations HTTP {r.status_code}: {r.text[:200]}")
+    return r.content
+
+
+def _image(prompt: str, seed: int) -> bytes:
+    """Sağlayıcı sırası: SIGN_ART_PROVIDER (gemini|pollinations), yoksa
+    önce Gemini, olmazsa ücretsiz Pollinations."""
+    prov = os.environ.get("SIGN_ART_PROVIDER", "").strip()
+    if prov == "pollinations":
+        return _pollinations_image(prompt, seed)
+    try:
+        return _gemini_image(prompt)
+    except Exception as e:
+        if prov == "gemini":
+            raise
+        log.warning(f"Gemini görsel üretemedi, Pollinations deneniyor: "
+                    f"{str(e)[:120]}")
+        return _pollinations_image(prompt, seed)
+
+
 def generate(sign: str, indexes: list = None, send: bool = True) -> list:
     """Burç için görselleri üretir (indexes: hangi konular, varsayılan
     hepsi); Telegram'a gönderir. Üretilen dosya yollarını döner."""
@@ -126,7 +156,7 @@ def generate(sign: str, indexes: list = None, send: bool = True) -> list:
     out = []
     for i in (indexes if indexes is not None else range(len(subjects))):
         prompt = f"{subjects[i]}. {STYLE}"
-        img = _gemini_image(prompt)
+        img = _image(prompt, seed=1000 + i * 7 + len(sign))
         d = art_dir(sign)
         d.mkdir(parents=True, exist_ok=True)
         path = d / f"{i + 1}.png"
