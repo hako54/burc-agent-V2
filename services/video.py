@@ -1054,11 +1054,24 @@ def _render_video_impl(content: dict, output_path: str,
     if jt and sign_key:
         jt.update_stage(sign_key, jt.STAGE_IMAGES,
                         detail=f"{len(queries)} sorgu aranıyor")
-    log.info(f"🔍 Görseller aranıyor...")
-    urls = fetch_image_urls(queries, count=len(segments) + 2)
-    random.shuffle(urls)
-
     images = []
+    # Burca özel kalıcı görseller (sign_art) varsa stok görseller yerine
+    local = content.get("local_images") or []
+    if local:
+        from services.images import _fit_to_aspect, _apply_dramatic
+        for i in range(len(segments)):
+            try:
+                im = Image.open(local[i % len(local)]).convert("RGB")
+                images.append(_apply_dramatic(_fit_to_aspect(im, W, H), accent))
+            except Exception as e:
+                log.warning(f"Burç görseli açılamadı: {e}")
+        log.info(f"🎨 Burç görselleri kullanılıyor ({len(local)} adet)")
+    urls = []
+    if len(images) < len(segments):
+        log.info(f"🔍 Görseller aranıyor...")
+        urls = fetch_image_urls(queries, count=len(segments) + 2)
+        random.shuffle(urls)
+
     for url in urls:
         if len(images) >= len(segments):
             break

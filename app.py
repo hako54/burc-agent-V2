@@ -1024,6 +1024,26 @@ def sign_art_file(sign, name):
     return send_file(str(p), mimetype="image/png")
 
 
+@app.route("/api/sign-art/import", methods=["POST"])
+def sign_art_import():
+    """POST {sign, url, name?}: dışarıda üretilmiş görseli ekler."""
+    from services import sign_art
+    b = request.get_json(silent=True) or {}
+    if b.get("sign") not in sign_art.SUBJECTS:
+        return jsonify({"error": "Geçersiz burç"}), 400
+    try:
+        p = sign_art.import_url(b["sign"], b.get("url", ""), b.get("name", ""))
+        return jsonify({"saved": os.path.basename(p)})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 400
+
+
+@app.route("/api/sign-art/<sign>/<name>", methods=["DELETE"])
+def sign_art_delete(sign, name):
+    from services import sign_art
+    return jsonify({"deleted": sign_art.remove(sign, name)})
+
+
 @app.route("/api/sign-art/generate", methods=["POST"])
 def sign_art_generate():
     """POST {sign, indexes?}: burç görsellerini üretir (Telegram'a gelir).
