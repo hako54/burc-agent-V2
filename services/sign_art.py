@@ -121,7 +121,18 @@ def _gemini_image(prompt: str) -> bytes:
 
 def _pollinations_image(prompt: str, seed: int) -> bytes:
     """Ücretsiz, anahtarsız görsel üretimi (Pollinations.ai, Flux)."""
+    import time
     from urllib.parse import quote
+    for attempt in range(8):
+        try:
+            return _pollinations_once(prompt, seed, quote)
+        except RuntimeError as e:
+            if attempt == 7 or not any(c in str(e) for c in ("402", "429", "503")):
+                raise
+            time.sleep(50)
+
+
+def _pollinations_once(prompt: str, seed: int, quote) -> bytes:
     r = requests.get(
         f"https://image.pollinations.ai/prompt/{quote(prompt)}",
         params={"width": 1080, "height": 1920, "nologo": "true",
@@ -136,7 +147,7 @@ def _pollinations_image(prompt: str, seed: int) -> bytes:
 def _image(prompt: str, seed: int) -> bytes:
     """Sağlayıcı sırası: SIGN_ART_PROVIDER (gemini|pollinations), yoksa
     önce Gemini, olmazsa ücretsiz Pollinations."""
-    prov = os.environ.get("SIGN_ART_PROVIDER", "").strip()
+    prov = os.environ.get("SIGN_ART_PROVIDER", "pollinations").strip()
     if prov == "pollinations":
         return _pollinations_image(prompt, seed)
     try:
@@ -163,6 +174,8 @@ def generate(sign: str, indexes: list = None, send: bool = True) -> list:
         path.write_bytes(img)
         out.append(str(path))
         log.info(f"🎨 Burç görseli üretildi: {sign}/{i + 1}")
+        import time
+        time.sleep(50)  # ücretsiz sınır: 45 sn'de bir görsel
         if send:
             try:
                 from telegram_bot import _bot_token, _allowed_chat
