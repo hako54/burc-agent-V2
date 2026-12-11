@@ -33,6 +33,13 @@ def build_prompt(topic_key: str, custom_topic: str = None,
     today = tr_date()
     short_date = " ".join(today.split()[:2])  # "18 Ekim"
     used = ", ".join(used_themes[-10:]) if used_themes else "yok"
+    # Başlıklar birbirine çok benziyordu (%78'i "Biri sana…"). Her gün her
+    # burca farklı bir somut vaat teması verilir; en çok izlenenler
+    # "teklif", "yardım", "sözler" gibi somut vaatlerdi.
+    import datetime as _dt
+    from zodiac import all_sign_keys
+    promise = _PROMISES[(_dt.date.today().toordinal() * 5
+                         + all_sign_keys().index(topic_key)) % len(_PROMISES)]
 
     return f"""Sen profesyonel bir Türk astroloğusun. YouTube Shorts için 45 saniyelik
 günlük burç yorumu hazırlıyorsun. İzleyici ilk iki saniyede kaydırıp
@@ -47,6 +54,12 @@ Bugün için pozitif ama gerçekçi, enerji veren, motive edici ama abartısız
 bir günlük yorum yaz. Astroloji dilini akıcı Türkçe kullan, klişelerden kaçın.
 
 Son kullanılan temalar (BUNLARI TEKRARLAMA): {used}
+
+BUGÜNÜN VAAT TEMASI (başlık, hook ve hook_text bu temayı somut biçimde
+işlesin): {promise}
+Başlıkta "Biri sana açılacak", "Biri sana gerçeği söyleyecek", "Biri sana
+güvenecek" gibi kalıpları KULLANMA; her gün farklı, somut ve kişisel bir
+vaat yaz.
 
 ══════════════════════════════════════════════════════════════════
 TÜRKÇE İMLA — UY
@@ -64,9 +77,9 @@ Her segment 1-2 kısa cümle. Gereksiz giriş, tekrar ve dolgu yok.
 
 Sadece JSON döndür:
 {{
-  "title": "YouTube başlığı (max 80 karakter). Biçim: '{info['name']} {info['symbol']} <merak uyandıran vaat> <emoji> | {short_date}'. Vaat somut ve kişisel olsun (örn. 'Bugün Biri Sana İçini Açacak'). Tarih EN SONDA.",
+  "title": "YouTube başlığı (max 80 karakter). Biçim: '{info['name']} {info['symbol']} <merak uyandıran vaat> <emoji> | {short_date}'. Vaat somut, kişisel ve BUGÜNÜN VAAT TEMASI ile ilgili olsun (örn. 'Bugün Beklemediğin Bir Teklif Alacaksın', 'Sana Yardım Etmeyi Bekleyen Biri Var'). Tarih EN SONDA.",
   "hook": "İlk cümle - izleyiciyi durduran somut vaat (burç adı geçsin)",
-  "hook_text": "Ekranda dev harflerle çıkacak 3-5 kelimelik merak cümlesi; NORMAL yazımla yaz, büyük harfe sistem çevirir (burç adı YOK, örn. 'Bugün biri sana açılacak')",
+  "hook_text": "Ekranda dev harflerle çıkacak 3-5 kelimelik merak cümlesi; NORMAL yazımla yaz, büyük harfe sistem çevirir (burç adı YOK, temaya uygun, örn. 'Beklemediğin bir teklif geliyor')",
   "segments": [
     {{"section": "giris", "text": "Kısa altyazı", "narration": "Hook cümlesi (en fazla 12 kelime)"}},
     {{"section": "genel", "text": "Kısa altyazı", "narration": "Genel enerji (en fazla 25 kelime)"}},
@@ -118,6 +131,24 @@ def get_lucky_card(topic_key: str, content: dict) -> Optional[dict]:
         "col2": ("ŞANSLI RENK", content.get("lucky_color", "")),
         "col3": ("UYUMLU BURÇ", content.get("compatible_sign", "")),
     }
+
+
+_PROMISES = [
+    "beklenmedik bir teklif (iş, ilişki ya da fırsat)",
+    "sana yardım etmek isteyen biri",
+    "güzel bir haber ya da mesaj",
+    "para ve bolluk kapısı",
+    "duymayı beklediğin sözler",
+    "hayatına yeni giren biri",
+    "eski bir bağlantının geri dönüşü",
+    "cesaret isteyen bir karar ve ödülü",
+    "küçük ama sevindiren bir sürpriz",
+    "evrenden gelen bir işaret",
+    "uzun süredir beklediğin bir şeyin gerçekleşmesi",
+    "seni şaşırtacak bir davet",
+    "içindeki gücü fark edeceğin bir an",
+    "kalbini hafifletecek bir rahatlama",
+]
 
 
 def format_title(topic_key: str, content: dict) -> str:
