@@ -292,6 +292,17 @@ def produce_content(
             if sign:
                 content["sign_name"] = sign["name"]
                 content["sign_symbol"] = sign["symbol"]
+                # Burca özel kalıcı görseller (varsa)
+                if os.environ.get("SIGN_ART_IN_VIDEO", "1") != "0":
+                    try:
+                        import random as _r
+                        from services import sign_art
+                        arts = sign_art.list_art(topic_key)
+                        if arts:
+                            _r.shuffle(arts)
+                            content["local_images"] = arts
+                    except Exception as e:
+                        log.warning(f"Burç görselleri okunamadı: {e}")
             content["intro_subtitle"] = "Günlük Burç Yorumu"
             content["outro_subtitle"] = "Her gün yeni burç yorumu"
             # AI astrolog sunucu (HeyGen) — ayarlıysa açılış/kapanışı

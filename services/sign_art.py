@@ -187,3 +187,26 @@ def generate(sign: str, indexes: list = None, send: bool = True) -> list:
             except Exception as e:
                 log.warning(f"Görsel Telegram'a gönderilemedi: {e}")
     return out
+
+
+def import_url(sign: str, url: str, name: str = "") -> str:
+    """Başka yerde (ör. Higgsfield) üretilmiş görseli indirip ekler."""
+    r = requests.get(url, timeout=120)
+    r.raise_for_status()
+    d = art_dir(sign)
+    d.mkdir(parents=True, exist_ok=True)
+    import re, time
+    name = re.sub(r"[^A-Za-z0-9_-]", "", name) or f"h{int(time.time())}"
+    path = d / f"{name}.png"
+    from PIL import Image
+    import io
+    Image.open(io.BytesIO(r.content)).convert("RGB").save(path, "PNG")
+    return str(path)
+
+
+def remove(sign: str, name: str) -> bool:
+    p = art_dir(sign) / os.path.basename(name)
+    if p.exists():
+        p.unlink()
+        return True
+    return False
