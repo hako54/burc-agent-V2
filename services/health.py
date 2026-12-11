@@ -41,6 +41,10 @@ def _check(name, fn, out):
 
 
 def _claude():
+    order = os.environ.get("LLM_ORDER", "gemini,groq,claude").lower()
+    if not order.startswith("claude"):
+        return True, ("kullanılmıyor — metinleri Gemini (ücretsiz) yazıyor, "
+                      "Claude son yedek")
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not key:
         return False, "ANTHROPIC_API_KEY yok"
@@ -62,7 +66,7 @@ def _claude():
 def _gemini():
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
-        return True, "anahtar yok (yedek kapalı)"
+        return False, "GEMINI_API_KEY yok"
     r = requests.get("https://generativelanguage.googleapis.com/v1beta/models",
                      params={"key": key}, timeout=20)
     return r.status_code == 200, ("çalışıyor" if r.status_code == 200
@@ -217,7 +221,7 @@ def _processes():
 
 
 CHECKS = [
-    ("Claude (yapay zekâ)", _claude), ("Gemini (yedek)", _gemini),
+    ("Gemini (birincil yapay zekâ)", _gemini), ("Claude (son yedek)", _claude),
     ("ElevenLabs (ses)", _elevenlabs), ("HeyGen (astrolog)", _heygen),
     ("YouTube", _youtube), ("Instagram", _instagram),
     ("Burç videoları", _burc_production), ("Söz videoları", _soz_production),

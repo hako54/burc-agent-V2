@@ -226,41 +226,25 @@ def unwrap_text(raw: str) -> str:
 
 
 def call_llm_with_fallback(prompt: str, max_tokens: int = 2500):
-    """Sıralı olarak Claude → Gemini → Groq dener.
+    """Sağlayıcıları LLM_ORDER sırasıyla dener (varsayılan: Gemini → Groq →
+    Claude; Gemini ücretsiz ve yeterli olduğu için birincil).
     (raw_text, provider_name) döner.
     """
+    funcs = {"gemini": _call_gemini, "groq": _call_groq,
+             "claude": _call_claude}
+    order = [x.strip().lower() for x in
+             os.environ.get("LLM_ORDER", "gemini,groq,claude").split(",")
+             if x.strip().lower() in funcs]
     errors = []
-
-    # 1) Claude
-    try:
-        raw = _call_claude(prompt, max_tokens)
-        if raw:
-            log.info("  ✅ Claude başarılı")
-            return raw, "claude"
-    except Exception as e:
-        log.warning(f"  ⚠ Claude başarısız: {str(e)[:200]}")
-        errors.append(f"Claude: {e}")
-
-    # 2) Gemini
-    try:
-        raw = _call_gemini(prompt, max_tokens)
-        if raw:
-            log.info("  ✅ Gemini başarılı")
-            return raw, "gemini"
-    except Exception as e:
-        log.warning(f"  ⚠ Gemini başarısız: {str(e)[:200]}")
-        errors.append(f"Gemini: {e}")
-
-    # 3) Groq
-    try:
-        raw = _call_groq(prompt, max_tokens)
-        if raw:
-            log.info("  ✅ Groq başarılı")
-            return raw, "groq"
-    except Exception as e:
-        log.warning(f"  ⚠ Groq başarısız: {str(e)[:200]}")
-        errors.append(f"Groq: {e}")
-
+    for name in order or ["gemini", "groq", "claude"]:
+        try:
+            raw = funcs[name](prompt, max_tokens)
+            if raw:
+                log.info(f"  ✅ {name.title()} başarılı")
+                return raw, name
+        except Exception as e:
+            log.warning(f"  ⚠ {name.title()} başarısız: {str(e)[:200]}")
+            errors.append(f"{name.title()}: {e}")
     raise RuntimeError(f"Tüm LLM'ler başarısız: {'; '.join(errors)}")
 
 
@@ -293,8 +277,8 @@ def _call_claude(prompt: str, max_tokens: int) -> str:
 # kaldırıldığında üretim durmaz. Elle sabitlemek için Railway'de:
 #   GEMINI_MODELS=gemini-2.5-flash,gemini-2.5-flash-lite
 #   GROQ_MODELS=openai/gpt-oss-120b,openai/gpt-oss-20b
-DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
-DEFAULT_GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]
+DEFAULT_GROQ_MODELS = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"]
 
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 GROQ_BASE = "https://api.groq.com/openai/v1"
@@ -402,8 +386,15 @@ def _call_gemini(prompt: str, max_tokens: int) -> str:
     all_missing = True
     for model in _env_list("GEMINI_MODELS", DEFAULT_GEMINI_MODELS):
         tried.append(model)
-        text, err, missing = _gemini_generate(model, prompt, max_tokens,
-                                              api_key)
+        for attempt in range(3):
+            text, err, missing = _gemini_generate(model, prompt, max_tokens,
+                                                  api_key)
+            busy = err and any(k in err for k in (" 503", " 429", " 500",
+                                                  "Timeout", "timed out"))
+            if text or not busy or attempt == 2:
+                break
+            import time as _t
+            _t.sleep((5, 15)[attempt])
         if text:
             log.info(f"Gemini {model} başarılı")
             return text
