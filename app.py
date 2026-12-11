@@ -1012,6 +1012,18 @@ def sign_art_list():
                     for k in sign_art.SUBJECTS})
 
 
+@app.route("/api/sign-art/<sign>/<name>")
+def sign_art_file(sign, name):
+    from services import sign_art
+    if sign not in sign_art.SUBJECTS:
+        return jsonify({"error": "Geçersiz burç"}), 404
+    p = sign_art.art_dir(sign) / os.path.basename(name)
+    if not p.exists():
+        return jsonify({"error": "Bulunamadı"}), 404
+    from flask import send_file
+    return send_file(str(p), mimetype="image/png")
+
+
 @app.route("/api/sign-art/generate", methods=["POST"])
 def sign_art_generate():
     """POST {sign, indexes?}: burç görsellerini üretir (Telegram'a gelir).
