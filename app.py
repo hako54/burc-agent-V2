@@ -1005,6 +1005,38 @@ def weekend_list_publish():
     return jsonify({"status": "publishing"})
 
 
+@app.route("/api/sign-art", methods=["GET"])
+def sign_art_list():
+    from services import sign_art
+    return jsonify({k: [os.path.basename(p) for p in sign_art.list_art(k)]
+                    for k in sign_art.SUBJECTS})
+
+
+@app.route("/api/sign-art/generate", methods=["POST"])
+def sign_art_generate():
+    """POST {sign, indexes?}: burç görsellerini üretir (Telegram'a gelir).
+    sign='all' ise 12 burcun tamamı arka planda üretilir."""
+    from services import sign_art
+    b = request.get_json(silent=True) or {}
+    sign = b.get("sign", "")
+    if sign == "all":
+        def run():
+            for k in sign_art.SUBJECTS:
+                try:
+                    sign_art.generate(k)
+                except Exception:
+                    log.exception(f"Burç görseli üretilemedi: {k}")
+        threading.Thread(target=run, daemon=True).start()
+        return jsonify({"status": "running"})
+    if sign not in sign_art.SUBJECTS:
+        return jsonify({"error": "Geçersiz burç"}), 400
+    try:
+        files = sign_art.generate(sign, b.get("indexes"))
+        return jsonify({"files": [os.path.basename(f) for f in files]})
+    except Exception as e:
+        return jsonify({"error": str(e)[:500]}), 400
+
+
 @app.route("/presenter-klipler")
 def presenter_klipler_page():
     """HeyGen web uygulamasında üretilen astrolog kliplerini yükleme sayfası."""

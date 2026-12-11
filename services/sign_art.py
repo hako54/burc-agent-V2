@@ -1,0 +1,146 @@
+"""
+Burç görselleri
+───────────────
+Her burcu temsil eden sinematik, dikey (9:16) görseller. Bir kez üretilip
+DATA_DIR/sign_art/<burç>/ altında saklanır; günlük burç videolarında
+stok videolar yerine bu görseller (yavaş yakınlaşma ile) kullanılır.
+
+Üretim: Gemini görsel modeli (GEMINI_API_KEY; ücretsiz kotası varsa ücretsiz).
+"""
+
+import os
+import base64
+import logging
+from pathlib import Path
+
+import requests
+
+log = logging.getLogger(__name__)
+
+MODELS = ["gemini-2.5-flash-image", "gemini-2.5-flash-image-preview",
+          "gemini-2.0-flash-preview-image-generation"]
+
+STYLE = ("Cinematic, ultra detailed digital art, mystical night atmosphere, "
+         "deep purple and gold palette, glowing stars and soft volumetric "
+         "light, majestic and eye-catching, vertical 9:16 composition with "
+         "the main subject in the center and calm space at top and bottom. "
+         "No text, no letters, no logos, no watermark.")
+
+SUBJECTS = {
+    "koc": ["a majestic golden ram with spiraling glowing horns standing on a "
+            "cliff under a starry sky, embers in the air",
+            "a fiery ram made of constellations charging through a nebula",
+            "a warrior-like ram head silhouette framed by a blazing red-gold "
+            "zodiac ring"],
+    "boga": ["a powerful celestial bull with golden horns resting in a "
+             "moonlit flower meadow, emerald and gold tones",
+             "a bull made of glowing stars and green crystals in the night sky",
+             "a serene bull beside an ancient golden tree under a full moon"],
+    "ikizler": ["two ethereal twin figures made of starlight facing each other, "
+                "mirrored, joined by a glowing thread of light",
+                "twin glowing butterflies circling a crystal sphere in space",
+                "two silhouettes back to back under a double moon, airy and "
+                "bright"],
+    "yengec": ["a luminous silver crab on a moonlit beach with gentle glowing "
+               "waves, full moon above",
+               "a crab made of pearl light and constellations rising from the sea",
+               "a moon goddess shell shrine with a glowing crab, soft silver light"],
+    "aslan": ["a regal lion with a mane of golden fire and a sun crown, "
+              "radiant and proud",
+              "a lion made of glowing constellations roaring across a golden "
+              "nebula",
+              "a majestic lion resting on a throne of sunlight and stars"],
+    "basak": ["a graceful maiden of starlight holding a sheaf of golden wheat "
+              "in a moonlit field",
+              "golden wheat stalks glowing like stars under a violet sky",
+              "an elegant celestial maiden surrounded by floating flowers and "
+              "light"],
+    "terazi": ["golden balance scales floating in the cosmos, perfectly level, "
+               "with rose petals and starlight",
+               "an elegant goddess holding glowing scales, pink and gold tones",
+               "two glowing orbs in harmony on ornate celestial scales"],
+    "akrep": ["a mysterious obsidian scorpion with glowing crimson details "
+              "under a dark violet sky",
+              "a scorpion made of red constellations in a deep nebula",
+              "a phoenix rising from shadows next to a glowing scorpion, "
+              "transformation theme"],
+    "yay": ["a centaur archer drawing a bow of light aiming at a shining star",
+            "a golden arrow of light flying through a purple galaxy",
+            "a free spirited archer on a mountain peak at dawn, cosmic sky"],
+    "oglak": ["a mountain goat standing on the highest snowy peak under the "
+              "stars, determined and majestic",
+              "a sea-goat of myth made of constellations, silver and navy",
+              "a goat with crystal horns on a rocky summit, aurora behind"],
+    "kova": ["a mystical figure pouring glowing star water from a golden jar "
+             "into the cosmos, electric blue and gold",
+             "a stream of glowing stardust flowing from an ancient urn across "
+             "the night sky",
+             "an ethereal water bearer surrounded by floating light orbs, "
+             "visionary and futuristic"],
+    "balik": ["two luminous fish swimming in a circle in a dreamy ocean of "
+              "stars, turquoise and violet",
+              "glowing koi fish made of starlight in a cosmic sea",
+              "a dreamy underwater scene with two fish and a full moon reflection"],
+}
+
+
+def art_dir(sign: str) -> Path:
+    return Path(os.environ.get("DATA_DIR", "data")) / "sign_art" / sign
+
+
+def list_art(sign: str) -> list:
+    d = art_dir(sign)
+    return sorted(str(p) for p in d.glob("*.png")) if d.exists() else []
+
+
+def _gemini_image(prompt: str) -> bytes:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY yok")
+    errors = []
+    for model in [m for m in os.environ.get("GEMINI_IMAGE_MODELS", "").split(",")
+                  if m.strip()] or MODELS:
+        body = {"contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"responseModalities": ["IMAGE"],
+                                     "imageConfig": {"aspectRatio": "9:16"}}}
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model}:generateContent", params={"key": key}, json=body,
+            timeout=120)
+        if r.status_code != 200:
+            errors.append(f"{model}: HTTP {r.status_code} {r.text[:200]}")
+            continue
+        for c in r.json().get("candidates", []):
+            for p in (c.get("content") or {}).get("parts", []):
+                data = (p.get("inlineData") or p.get("inline_data") or {}).get("data")
+                if data:
+                    return base64.b64decode(data)
+        errors.append(f"{model}: görsel dönmedi {r.text[:200]}")
+    raise RuntimeError(" | ".join(errors))
+
+
+def generate(sign: str, indexes: list = None, send: bool = True) -> list:
+    """Burç için görselleri üretir (indexes: hangi konular, varsayılan
+    hepsi); Telegram'a gönderir. Üretilen dosya yollarını döner."""
+    subjects = SUBJECTS[sign]
+    out = []
+    for i in (indexes if indexes is not None else range(len(subjects))):
+        prompt = f"{subjects[i]}. {STYLE}"
+        img = _gemini_image(prompt)
+        d = art_dir(sign)
+        d.mkdir(parents=True, exist_ok=True)
+        path = d / f"{i + 1}.png"
+        path.write_bytes(img)
+        out.append(str(path))
+        log.info(f"🎨 Burç görseli üretildi: {sign}/{i + 1}")
+        if send:
+            try:
+                from telegram_bot import _bot_token, _allowed_chat
+                requests.post(
+                    f"https://api.telegram.org/bot{_bot_token()}/sendPhoto",
+                    data={"chat_id": _allowed_chat(),
+                          "caption": f"🎨 {sign} görseli {i + 1}"},
+                    files={"photo": (path.name, img, "image/png")}, timeout=60)
+            except Exception as e:
+                log.warning(f"Görsel Telegram'a gönderilemedi: {e}")
+    return out
