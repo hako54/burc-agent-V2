@@ -32,7 +32,7 @@ YEAR = int(os.environ.get("YEARLY_YEAR", "2027"))
 OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", "output"))
 ORDER = ["koc", "boga", "ikizler", "yengec", "aslan", "basak",
          "terazi", "akrep", "yay", "oglak", "kova", "balik"]
-DEFAULT_LOOK = "384e792a0ea4a77be996796b942c8503"   # boydan, pullu kırmızı elbise, yılbaşı sofraları
+DEFAULT_LOOK = "f673fda1806b26a942e2fb0f2654276a"   # balo salonu, boydan pullu kırmızı elbise
 W, H = 1080, 1920
 RED, DARK, GOLD = (122, 14, 22), (40, 4, 10), (236, 196, 92)
 
@@ -50,7 +50,7 @@ def look_id() -> str:
 def look_image() -> str:
     """Kapak için astrolog görseli (presenter_looks adayı)."""
     p = Path(os.environ.get("DATA_DIR", "data")) / "presenter_looks" / \
-        os.environ.get("YEARLY_LOOK_IMAGE", "party3.png")
+        os.environ.get("YEARLY_LOOK_IMAGE", "edit3.png")
     return str(p) if p.exists() else ""
 
 
@@ -294,9 +294,11 @@ def _cutout(path: str) -> Image.Image:
     im = Image.open(path).convert("RGB")
     w, h = im.size
     # Boydan kadraj: yüz ve omuzlar dar bir kareye alınır
-    side = int(min(w * 0.62, h * 0.62))
-    top = int(h * 0.07)
-    im = im.crop(((w - side) // 2, top, (w + side) // 2, top + side))
+    side = int(min(w * 0.55, h * 0.55))
+    top = int(h * 0.05)
+    cx = int(w * 0.55)          # astrolog kadrajda hafif sağda
+    cx = max(side // 2, min(w - side // 2, cx))
+    im = im.crop((cx - side // 2, top, cx + side // 2, top + side))
     return im
 
 
