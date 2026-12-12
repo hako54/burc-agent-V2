@@ -344,11 +344,26 @@ def _preview_dir() -> Path:
     return Path(os.environ.get("DATA_DIR", "data")) / "weekend_preview"
 
 
-def publish_preview() -> dict:
-    """Son kaydedilen önizlemeyi aynen YouTube + Instagram'da yayınlar."""
+def save_slot(slot: str) -> str:
+    """Son önizlemeyi adlandırılmış bir yuvaya kopyalar (birden fazla
+    önizleme onay beklerken karışmasın)."""
+    import re as _re
+    import shutil
+    slot = _re.sub(r"[^a-z0-9_-]", "", slot.lower()) or "slot"
+    src = _preview_dir()
+    dst = src / "slots" / slot
+    dst.mkdir(parents=True, exist_ok=True)
+    for n in ("preview.mp4", "preview_cover.jpg", "preview.json"):
+        shutil.copyfile(src / n, dst / n)
+    return slot
+
+
+def publish_preview(slot: str = "") -> dict:
+    """Kaydedilen önizlemeyi (ya da adlandırılmış yuvayı) aynen YouTube +
+    Instagram'da yayınlar."""
     import json
     import shutil
-    pdir = _preview_dir()
+    pdir = _preview_dir() / "slots" / slot if slot else _preview_dir()
     data = json.loads((pdir / "preview.json").read_text(encoding="utf-8"))
     stamp = now_local().strftime("%Y%m%d_%H%M%S")
     out = str(OUTPUT_DIR / f"burc_liste_{stamp}.mp4")
