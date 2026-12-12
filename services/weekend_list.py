@@ -50,6 +50,13 @@ OUTRO_LINE = ("Senin burcun listede mi? Yorumlara yaz, arkadaşını etiketle "
               "ve takipte kal!")
 
 
+def _context_block(context: str) -> str:
+    if not context:
+        return ""
+    return ("\n\nEK BİLGİ (gerçek veri; gerekçelerde ve açılışta bu bilgileri "
+            "doğru kullan, uydurma):\n" + context.strip())
+
+
 def _gamble_rule(topic: str) -> str:
     import re as _re
     if not _re.search(r"loto|piyango|şans oyun|sans oyun|iddaa", topic.lower()):
@@ -58,17 +65,19 @@ def _gamble_rule(topic: str) -> str:
 ŞANS OYUNU KURALI: Asla kesin kazanç vaat etme ("ikramiyeyi kazanacaksın",
 "köşeyi döneceksin", "zengin olacaksın" YOK). "Şansın açık", "bu sayı sana
 iyi gelebilir", "denemek için keyifli bir gün" gibi yumuşak, eğlenceli dil
-kullan. Şanslı sayıları 1-90 arasından seç."""
+kullan.""" + ("" if _re.search(r"sayı|sayi|rakam", topic.lower()) else """
+SAYI KURALI: Hiçbir sayı ya da rakam verme (şanslı sayı, rakam, numara YOK);
+şansı renk, an, his ve davranışla anlat.""")
 
 
-def _prompt(topic: str) -> str:
+def _prompt(topic: str, context: str = "") -> str:
     return f"""Hafta sonu için eğlenceli BURÇ LİSTESİ videosu yaz. Konu: "{topic}".
 Bir kadın astrolog seslendirecek; "sen" diliyle, sıcak, esprili, kimseyi
 kırmayan bir dil. Gerçekten o özelliğiyle bilinen 3 farklı burç seç.
 Konu "bu hafta" ya da "bugün" diyorsa o zamana özel, somut ve olumlu yaz.
 Konu şanslı sayı ya da renk diyorsa her burcun gerekçesinde bir şanslı
 sayı ya da renk söyle.
-Bugün: {tr_date()}.{_gamble_rule(topic)}
+Bugün: {tr_date()}.{_gamble_rule(topic)}{_context_block(context)}
 
 TÜRKÇE İMLA: "de/da", "ki", "mi" ayrı; yanlış yazım yok. NORMAL yazımla yaz.
 Sadece JSON döndür:
@@ -137,10 +146,11 @@ def _voice_config() -> dict:
             "speed": ch.get("voice_speed", 0.95)}
 
 
-def build_content(topic: str, label: str = "Hafta Sonu Özel") -> dict:
+def build_content(topic: str, label: str = "Hafta Sonu Özel",
+                  context: str = "") -> dict:
     from zodiac import normalize_sign, get_sign
     from services.images import fetch_video_file
-    raw, provider = call_llm_with_fallback(_prompt(topic), max_tokens=1500)
+    raw, provider = call_llm_with_fallback(_prompt(topic, context), max_tokens=1500)
     data = parse_llm_json(raw)
     items = []
     for it in data.get("items", []):
@@ -236,7 +246,8 @@ LABELS = {"": "Hafta Sonu Özel", "pazartesi": "Bu Hafta Özel",
           "carsamba": "Hafta Ortası Özel"}
 
 
-def produce(topic: str = None, publish: bool = True, pool: str = "") -> dict:
+def produce(topic: str = None, publish: bool = True, pool: str = "",
+            context: str = "") -> dict:
     """Üret → render → YouTube Shorts + Instagram Reels. publish=False:
     sadece önizleme (Telegram'a gönderilir, hiçbir yerde yayınlanmaz)."""
     from services import instagram
@@ -246,7 +257,7 @@ def produce(topic: str = None, publish: bool = True, pool: str = "") -> dict:
 
     topic = topic or _list_topic(pool)
     label = LABELS.get(pool, LABELS[""])
-    content = build_content(topic, label)
+    content = build_content(topic, label, context)
     stamp = now_local().strftime("%Y%m%d_%H%M%S")
     out = str(OUTPUT_DIR / f"burc_liste_{stamp}.mp4")
     # İlk ekran kartı (astrolog klibi yoksa videonun açılışı): ilk stok
