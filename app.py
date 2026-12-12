@@ -1278,6 +1278,22 @@ def presenter_look_remix(name):
         return jsonify({"error": str(e)[:400]}), 400
 
 
+@app.route("/api/presenter/looks/gemini/<name>", methods=["GET", "POST"])
+def presenter_look_gemini(name):
+    """POST {prompt, sources:[dosya], num}: Gemini ile görünüm adayları.
+    GET: durum."""
+    from services import presenter_looks as pl
+    try:
+        if request.method == "GET":
+            return jsonify(pl.gemini_status(name))
+        b = request.get_json(silent=True) or {}
+        return jsonify(pl.gemini_edit(name, b.get("prompt", ""),
+                                      b.get("sources") or [],
+                                      int(b.get("num", 3))))
+    except Exception as e:
+        return jsonify({"error": str(e)[:400]}), 400
+
+
 @app.route("/api/presenter/looks/file/<name>")
 def presenter_look_file(name):
     from services import presenter_looks as pl
