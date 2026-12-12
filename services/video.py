@@ -1161,6 +1161,7 @@ def _render_video_impl(content: dict, output_path: str,
         is_last = (i == len(segments) - 1)
 
         # Hareketli arka plan (stok video) varsa görsel yerine o kullanılır
+        _dim = float(content.get("broll_dim") or 0.62)
         broll = None
         bpaths = content.get("segment_videos") or []
         if i < len(bpaths) and bpaths[i]:
@@ -1188,7 +1189,7 @@ def _render_video_impl(content: dict, output_path: str,
                 fr = _fit_cover(_br.get_frame(tt))
                 # Yazı okunsun diye hafif karart
                 img = Image.fromarray(
-                    (fr.astype(np.float32) * 0.62).astype(np.uint8)
+                    (fr.astype(np.float32) * _dim).astype(np.uint8)
                 ).convert("RGBA")
             else:
                 img = Image.fromarray(
