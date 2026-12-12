@@ -50,6 +50,17 @@ OUTRO_LINE = ("Senin burcun listede mi? Yorumlara yaz, arkadaşını etiketle "
               "ve takipte kal!")
 
 
+def _gamble_rule(topic: str) -> str:
+    import re as _re
+    if not _re.search(r"loto|piyango|şans oyun|sans oyun|iddaa", topic.lower()):
+        return ""
+    return """
+ŞANS OYUNU KURALI: Asla kesin kazanç vaat etme ("ikramiyeyi kazanacaksın",
+"köşeyi döneceksin", "zengin olacaksın" YOK). "Şansın açık", "bu sayı sana
+iyi gelebilir", "denemek için keyifli bir gün" gibi yumuşak, eğlenceli dil
+kullan. Şanslı sayıları 1-90 arasından seç."""
+
+
 def _prompt(topic: str) -> str:
     return f"""Hafta sonu için eğlenceli BURÇ LİSTESİ videosu yaz. Konu: "{topic}".
 Bir kadın astrolog seslendirecek; "sen" diliyle, sıcak, esprili, kimseyi
@@ -57,7 +68,7 @@ kırmayan bir dil. Gerçekten o özelliğiyle bilinen 3 farklı burç seç.
 Konu "bu hafta" ya da "bugün" diyorsa o zamana özel, somut ve olumlu yaz.
 Konu şanslı sayı ya da renk diyorsa her burcun gerekçesinde bir şanslı
 sayı ya da renk söyle.
-Bugün: {tr_date()}.
+Bugün: {tr_date()}.{_gamble_rule(topic)}
 
 TÜRKÇE İMLA: "de/da", "ki", "mi" ayrı; yanlış yazım yok. NORMAL yazımla yaz.
 Sadece JSON döndür:
