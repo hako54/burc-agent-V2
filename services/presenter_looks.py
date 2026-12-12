@@ -230,3 +230,65 @@ def train_status(group_id: str = "") -> dict:
         f"{heygen.API_BASE}/v2/photo_avatar/train/status/{group_id}",
         headers=heygen._headers(json_content=False), timeout=30)
     return {"http": r.status_code, "body": r.text[:500]}
+
+
+def remix_v3(name: str, prompt: str, identity_urls: list,
+             num: int = 3, reference_url: str = "") -> dict:
+    """HeyGen v3 görsel modeli (heygen-image-1, identity_remix) ile aynı
+    kişiyi koruyarak yeni görünüm adayları üretir; arka planda bekler,
+    bitince adayları kaydedip Telegram'a gönderir."""
+    import threading
+    import time
+    from services import heygen
+    name = _safe(name)
+    body = {"model": "heygen-image-1", "mode": "identity_remix",
+            "identity_images": [{"type": "url", "url": u}
+                                for u in identity_urls[:5]],
+            "prompt": prompt[:4000], "aspect_ratio": "9:16",
+            "num_images": max(1, min(5, num))}
+    if reference_url:
+        body["reference_images"] = [{"type": "url", "url": reference_url}]
+    r = requests.post(f"{heygen.API_BASE}/v3/models/images",
+                      headers=heygen._headers(), json=body, timeout=60)
+    if r.status_code not in (200, 201, 202):
+        raise RuntimeError(f"HeyGen görsel üretimi HTTP {r.status_code}: "
+                           f"{r.text[:400]}")
+    d = r.json().get("data") or r.json()
+    gid = d.get("generation_id") or d.get("id")
+    if not gid:
+        raise RuntimeError(f"generation_id dönmedi: {r.text[:300]}")
+    _gen_status[name] = {"status": "running", "generation_id": gid}
+
+    def poll():
+        try:
+            for _ in range(60):
+                time.sleep(10)
+                g = requests.get(f"{heygen.API_BASE}/v3/models/images/{gid}",
+                                 headers=heygen._headers(json_content=False),
+                                 timeout=30)
+                j = g.json() if g.content else {}
+                dd = j.get("data") or j
+                st = (dd.get("status") or "").lower()
+                if st in ("completed", "success", "succeeded"):
+                    imgs = dd.get("images") or dd.get("outputs") or []
+                    urls = [(i.get("url") or i.get("image_url")) if isinstance(i, dict)
+                            else i for i in imgs]
+                    urls = [u for u in urls if u]
+                    names = []
+                    for k, u in enumerate(urls, 1):
+                        nm = f"{name}{k}"
+                        add_candidate(u, nm, f"🎭 Yeni görünüm adayı: {nm}")
+                        names.append(nm)
+                    _gen_status[name].update(status="done", names=names)
+                    return
+                if st in ("failed", "cancelled", "error"):
+                    _gen_status[name].update(status="error",
+                                             error=str(dd)[:300])
+                    return
+            _gen_status[name].update(status="timeout")
+        except Exception as e:
+            log.exception("HeyGen v3 görsel üretimi")
+            _gen_status[name].update(status="error", error=str(e)[:300])
+
+    threading.Thread(target=poll, daemon=True).start()
+    return {"name": name, "generation_id": gid}
