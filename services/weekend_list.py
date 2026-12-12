@@ -172,7 +172,7 @@ def _voice_config() -> dict:
 
 
 def build_content(topic: str, label: str = "Hafta Sonu Özel",
-                  context: str = "") -> dict:
+                  context: str = "", broll: list = None) -> dict:
     from zodiac import normalize_sign, get_sign
     from services.images import fetch_video_file
     no_num = _no_numbers(topic)
@@ -225,7 +225,9 @@ def build_content(topic: str, label: str = "Hafta Sonu Özel",
         # Önce burcun sembolü (Boğa → boğa), olmazsa LLM'in önerdiği sahne
         dst = str(OUTPUT_DIR / f"liste_{stamp}_b{n}.mp4")
         path = ""
-        for q in (SIGN_VISUALS.get(key), it.get("video_query")):
+        first = (broll[(n - 1) % len(broll)] if broll
+                 else SIGN_VISUALS.get(key))
+        for q in (first, it.get("video_query")):
             if q and not path:
                 queries.append(q)
                 path = fetch_video_file(q, dst, used)
@@ -290,7 +292,12 @@ LABELS = {"": "Hafta Sonu Özel", "pazartesi": "Bu Hafta Özel",
 
 
 def produce(topic: str = None, publish: bool = True, pool: str = "",
-            context: str = "") -> dict:
+            context: str = "", options: dict = None) -> dict:
+    """options: {"voice": {stability, style, speed}, "broll": [arama...],
+    "tone": "ek üslup talimatı"} — tek seferlik özel videolar için."""
+    options = options or {}
+    if options.get("tone"):
+        context = (context + "\n\nÜSLUP: " + options["tone"]).strip()
     """Üret → render → YouTube Shorts + Instagram Reels. publish=False:
     sadece önizleme (Telegram'a gönderilir, hiçbir yerde yayınlanmaz)."""
     from services import instagram
@@ -300,7 +307,8 @@ def produce(topic: str = None, publish: bool = True, pool: str = "",
 
     topic = topic or _list_topic(pool)
     label = LABELS.get(pool, LABELS[""])
-    content = build_content(topic, label, context)
+    content = build_content(topic, label, context,
+                            broll=options.get("broll"))
     stamp = now_local().strftime("%Y%m%d_%H%M%S")
     out = str(OUTPUT_DIR / f"burc_liste_{stamp}.mp4")
     # İlk ekran kartı (astrolog klibi yoksa videonun açılışı): ilk stok
@@ -309,7 +317,10 @@ def produce(topic: str = None, publish: bool = True, pool: str = "",
     content["list_cover_image"] = make_list_cover(
         bg_frame, content["title"], content["list_items"],
         content["accent_color"], out.replace(".mp4", "_intro_card.jpg"))
-    render_video(content, out, voice_config=_voice_config())
+    vc = _voice_config()
+    vc.update({k: v for k, v in (options.get("voice") or {}).items()
+               if k in ("stability", "style", "speed")})
+    render_video(content, out, voice_config=vc)
 
     cover = make_list_cover(
         content.get("presenter_frame") or bg_frame, content["title"],
