@@ -459,7 +459,13 @@ def fix_cover(slot: str, cover_path: str, youtube_id: str = "",
     import shutil
     from services import instagram
     pdir = _preview_dir() / "slots" / slot
-    data = json.loads((pdir / "preview.json").read_text(encoding="utf-8"))
+    meta = pdir / "preview.json"
+    if not meta.exists():  # yayınlandıysa adı published_<zaman>.json olur
+        pub = sorted(pdir.glob("published_*.json"))
+        if not pub:
+            raise FileNotFoundError(f"Önizleme bilgisi yok: {slot}")
+        meta = pub[-1]
+    data = json.loads(meta.read_text(encoding="utf-8"))
     shutil.copyfile(cover_path, pdir / "preview_cover.jpg")
     out = {}
     if youtube_id:
