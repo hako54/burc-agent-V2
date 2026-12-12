@@ -365,7 +365,8 @@ def make_sign_cover(frame_path: str, sign_name: str, symbol: str,
 
 
 def make_list_cover(frame_path: str, title: str, signs: list,
-                    accent_hex: str, dst: str, label: str = "") -> str:
+                    accent_hex: str, dst: str, label: str = "",
+                    hero: bool = False) -> str:
     """Liste videosu kapağı / ilk ekranı: üstte dev başlık, altında her
     burç için madalyon (sembol) + burç adı + kısa komik bilgi.
     signs: [(sembol, ad) ya da (sembol, ad, kısa_bilgi), ...]
@@ -375,6 +376,8 @@ def make_list_cover(frame_path: str, title: str, signs: list,
     from services.video import _wrap_lines
     ac = _hex_to_rgb(accent_hex or "#e63946")
     gold = (255, 212, 0)
+    if hero and frame_path and os.path.exists(frame_path):
+        return _make_list_cover_hero(frame_path, title, signs, accent_hex, dst)
     base = _cover_base(frame_path, accent_hex)
     base.alpha_composite(Image.new("RGBA", (W, H), (6, 3, 14, 110)))
     tmp = ImageDraw.Draw(base)
@@ -435,6 +438,77 @@ def make_list_cover(frame_path: str, title: str, signs: list,
                 ky += 60
         else:
             draw_text(base, d, (tx, cy - 40), nm, nf, gold + (255,))
+    Path(dst).parent.mkdir(parents=True, exist_ok=True)
+    base.convert("RGB").save(dst, "JPEG", quality=92)
+    return dst
+
+
+
+def _make_list_cover_hero(frame_path: str, title: str, signs: list,
+                          accent_hex: str, dst: str) -> str:
+    """Astrolog öne çıkan kapak: üst yarıda astrolog net, altta başlık ve
+    kompakt 3 burç satırı."""
+    from services.tr_locale import tr_upper
+    from services.video import _wrap_lines, _fit_cover
+    ac = _hex_to_rgb(accent_hex or "#e63946")
+    gold = (255, 212, 0)
+    base = Image.fromarray(_fit_cover(np.asarray(
+        Image.open(frame_path).convert("RGB")))).convert("RGBA")
+    shade = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shade)
+    for y in range(H):
+        a = 0 if y < H * 0.42 else int(225 * min(1, (y - H * 0.42) / (H * 0.22)))
+        sd.line([(0, y), (W, y)], fill=(8, 4, 18, a))
+    base.alpha_composite(shade)
+    tmp = ImageDraw.Draw(base)
+    text = tr_upper(title)
+    size = 92
+    while True:
+        f = _get_font(size)
+        lines = _wrap_lines(tmp, text, f, W - 120)
+        if len(lines) <= 2 or size <= 66:
+            break
+        size -= 6
+    lh = int(size * 1.24)
+    y = int(H * 0.55)
+    for i, ln in enumerate(lines):
+        w = text_width(tmp, ln, f)
+        x = (W - w) // 2
+        bgc = gold if i == len(lines) - 1 else ac
+        fg = (20, 10, 0, 255) if bgc == gold else (255, 255, 255, 255)
+        bar = Image.new("RGBA", (w + 50, lh - 8), bgc + (255,))
+        bar = bar.rotate(-2 if i % 2 else 2, expand=True,
+                         resample=Image.BICUBIC)
+        base.alpha_composite(bar, (x - 25 - (bar.width - w - 50) // 2, y - 4))
+        d = ImageDraw.Draw(base)
+        draw_text(base, d, (x, y + int(size * 0.08)), ln, f, fg)
+        y += lh
+    rows = [tuple(s) + ("",) * (3 - len(s)) for s in signs[:3]]
+    r, row_h = 60, 150
+    top = y + 30
+    sf, nf, kf = _get_font(70), _get_font(52), _get_font(40)
+    d = ImageDraw.Draw(base)
+    for i, (sym, name, short) in enumerate(rows):
+        cy = top + i * row_h + r
+        cx = 60 + r
+        d.rounded_rectangle([36, cy - r - 12, W - 36, cy + r + 12], radius=30,
+                            fill=(12, 6, 24, 215), outline=ac + (255,), width=3)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(20, 10, 36, 255),
+                  outline=gold + (255,), width=5)
+        sw = text_width(d, sym, sf)
+        draw_text(base, d, (cx - sw // 2, cy - 46), sym, sf, gold + (255,))
+        tx = cx + r + 26
+        nm = f"{i + 1}. {tr_upper(name)}"
+        if short:
+            draw_text(base, d, (tx, cy - 58), nm, nf, gold + (255,))
+            ks = 40
+            while ks > 30 and text_width(d, short, _get_font(ks)) > W - 60 - tx:
+                ks -= 2
+            kf2 = _get_font(ks)
+            k = _wrap_lines(d, short, kf2, W - 60 - tx)[0]
+            draw_text(base, d, (tx, cy + 6), k, kf2, (255, 255, 255, 255))
+        else:
+            draw_text(base, d, (tx, cy - 30), nm, nf, gold + (255,))
     Path(dst).parent.mkdir(parents=True, exist_ok=True)
     base.convert("RGB").save(dst, "JPEG", quality=92)
     return dst
