@@ -1200,7 +1200,7 @@ def weekend_list_preview():
         try:
             res = weekend_list.produce(
                 topic=(request_topic or None), publish=False,
-                pool=request_pool)
+                pool=request_pool, context=request_context)
             _list_preview.update(res, status="done",
                                  video_name=os.path.basename(res["video"]),
                                  cover_name=os.path.basename(res["cover"]))
@@ -1210,6 +1210,7 @@ def weekend_list_preview():
 
     request_topic = (request.get_json(silent=True) or {}).get("topic")
     request_pool = (request.get_json(silent=True) or {}).get("pool", "")
+    request_context = (request.get_json(silent=True) or {}).get("context", "")
     threading.Thread(target=run, daemon=True).start()
     return jsonify({"status": "running"})
 
