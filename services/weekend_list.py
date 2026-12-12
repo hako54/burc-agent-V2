@@ -309,6 +309,8 @@ def produce(topic: str = None, publish: bool = True, pool: str = "",
     label = LABELS.get(pool, LABELS[""])
     content = build_content(topic, label, context,
                             broll=options.get("broll"))
+    if options.get("broll_dim"):
+        content["broll_dim"] = float(options["broll_dim"])
     stamp = now_local().strftime("%Y%m%d_%H%M%S")
     out = str(OUTPUT_DIR / f"burc_liste_{stamp}.mp4")
     # İlk ekran kartı (astrolog klibi yoksa videonun açılışı): ilk stok
