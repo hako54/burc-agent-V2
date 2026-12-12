@@ -260,35 +260,47 @@ def remix_v3(name: str, prompt: str, identity_urls: list,
     _gen_status[name] = {"status": "running", "generation_id": gid}
 
     def poll():
-        try:
-            for _ in range(60):
-                time.sleep(10)
-                g = requests.get(f"{heygen.API_BASE}/v3/models/images/{gid}",
-                                 headers=heygen._headers(json_content=False),
-                                 timeout=30)
-                j = g.json() if g.content else {}
-                dd = j.get("data") or j
-                st = (dd.get("status") or "").lower()
-                if st in ("completed", "success", "succeeded"):
-                    imgs = dd.get("images") or dd.get("outputs") or []
-                    urls = [(i.get("url") or i.get("image_url")) if isinstance(i, dict)
-                            else i for i in imgs]
-                    urls = [u for u in urls if u]
-                    names = []
-                    for k, u in enumerate(urls, 1):
-                        nm = f"{name}{k}"
-                        add_candidate(u, nm, f"🎭 Yeni görünüm adayı: {nm}")
-                        names.append(nm)
-                    _gen_status[name].update(status="done", names=names)
-                    return
-                if st in ("failed", "cancelled", "error"):
-                    _gen_status[name].update(status="error",
-                                             error=str(dd)[:300])
-                    return
-            _gen_status[name].update(status="timeout")
-        except Exception as e:
-            log.exception("HeyGen v3 görsel üretimi")
-            _gen_status[name].update(status="error", error=str(e)[:300])
+        fetch_v3_generation(name, gid, wait=True)
 
     threading.Thread(target=poll, daemon=True).start()
     return {"name": name, "generation_id": gid}
+
+
+def fetch_v3_generation(name: str, gid: str, wait: bool = False) -> dict:
+    """v3 görsel üretiminin sonucunu alır (wait=True ise bitene kadar
+    bekler; geçici bağlantı hatalarında tekrar dener). Bitince adayları
+    kaydedip Telegram'a gönderir."""
+    import time
+    from services import heygen
+    name = _safe(name)
+    _gen_status.setdefault(name, {})["generation_id"] = gid
+    for _ in range(90 if wait else 1):
+        try:
+            g = requests.get(f"{heygen.API_BASE}/v3/models/images/{gid}",
+                             headers=heygen._headers(json_content=False),
+                             timeout=30)
+            j = g.json() if g.content else {}
+        except Exception as e:
+            log.warning(f"v3 görsel durumu okunamadı, tekrar: {e}")
+            time.sleep(10)
+            continue
+        dd = j.get("data") or j
+        st = (dd.get("status") or "").lower()
+        if st in ("completed", "success", "succeeded"):
+            imgs = dd.get("images") or dd.get("outputs") or []
+            urls = [(i.get("url") or i.get("image_url")) if isinstance(i, dict)
+                    else i for i in imgs]
+            names = []
+            for k, u in enumerate([u for u in urls if u], 1):
+                nm = f"{name}{k}"
+                add_candidate(u, nm, f"🎭 Yeni görünüm adayı: {nm}")
+                names.append(nm)
+            _gen_status[name].update(status="done", names=names)
+            return _gen_status[name]
+        if st in ("failed", "cancelled", "error"):
+            _gen_status[name].update(status="error", error=str(dd)[:300])
+            return _gen_status[name]
+        _gen_status[name].update(status="running", raw=str(dd)[:200])
+        if wait:
+            time.sleep(10)
+    return _gen_status[name]
