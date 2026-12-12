@@ -304,3 +304,42 @@ def fetch_v3_generation(name: str, gid: str, wait: bool = False) -> dict:
         if wait:
             time.sleep(10)
     return _gen_status[name]
+
+
+_GEMINI_JOBS: dict = {}
+
+
+def gemini_edit(name: str, prompt: str, sources: list, num: int = 3) -> dict:
+    """Gemini görsel modeli ile referans fotoğraf(lar)dan yeni görünüm
+    adayları üretir (arka planda). sources: presenter_looks klasöründeki
+    dosya adları. Sonuç: {name}1..N.png"""
+    import threading
+    from services import sign_art
+    name = _safe(name)
+    imgs = []
+    for src in sources:
+        p = _dir() / os.path.basename(src)
+        if not p.exists():
+            raise RuntimeError(f"kaynak yok: {src}")
+        imgs.append((_jpeg(p.read_bytes()), "image/jpeg"))
+    _GEMINI_JOBS[name] = {"status": "running", "done": [], "errors": []}
+
+    def run():
+        job = _GEMINI_JOBS[name]
+        for k in range(1, max(1, min(num, 6)) + 1):
+            try:
+                raw = sign_art._gemini_image(prompt, imgs)
+                (_dir() / f"{name}{k}.png").write_bytes(raw)
+                job["done"].append(f"{name}{k}.png")
+            except Exception as e:
+                job["errors"].append(str(e)[:600])
+                if "429" in str(e) or "403" in str(e):
+                    break
+        job["status"] = "done"
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"name": name, "status": "running"}
+
+
+def gemini_status(name: str) -> dict:
+    return _GEMINI_JOBS.get(_safe(name), {"status": "unknown"})

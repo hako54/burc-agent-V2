@@ -93,14 +93,18 @@ def list_art(sign: str) -> list:
     return sorted(str(p) for p in d.glob("*.png")) if d.exists() else []
 
 
-def _gemini_image(prompt: str) -> bytes:
+def _gemini_image(prompt: str, images: list = None) -> bytes:
+    """images: referans görseller [(bytes, mime)] (yüz/kimlik korunur)."""
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         raise RuntimeError("GEMINI_API_KEY yok")
     errors = []
     for model in [m for m in os.environ.get("GEMINI_IMAGE_MODELS", "").split(",")
                   if m.strip()] or MODELS:
-        body = {"contents": [{"parts": [{"text": prompt}]}],
+        parts = [{"inlineData": {"mimeType": m,
+                                 "data": base64.b64encode(b).decode()}}
+                 for b, m in (images or [])] + [{"text": prompt}]
+        body = {"contents": [{"parts": parts}],
                 "generationConfig": {"responseModalities": ["IMAGE"],
                                      "imageConfig": {"aspectRatio": "9:16"}}}
         r = requests.post(
