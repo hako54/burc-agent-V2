@@ -50,6 +50,30 @@ OUTRO_LINE = ("Senin burcun listede mi? Yorumlara yaz, arkadaşını etiketle "
               "ve takipte kal!")
 
 
+_NUM_RE = None
+
+
+def _no_numbers(topic: str) -> bool:
+    import re as _re
+    t = topic.lower()
+    return bool(_re.search(r"loto|piyango|şans oyun|sans oyun|iddaa", t)) \
+        and not _re.search(r"sayı(?!sal)|sayi(?!sal)|rakam", t)
+
+
+def _has_number(text: str) -> bool:
+    import re as _re
+    return bool(_re.search(
+        r"\d|\b(iki|dört|beş|altı|yedi|sekiz|dokuz|rakam|numara)\w*"
+        r"|\bsayı(?!sal)\w*", (text or "").lower()))
+
+
+def _drop_number_sentences(text: str) -> str:
+    import re as _re
+    parts = _re.split(r"(?<=[.!?…])\s+", (text or "").strip())
+    kept = [p for p in parts if not _has_number(p)]
+    return " ".join(kept) if kept else (text or "")
+
+
 def _context_block(context: str) -> str:
     if not context:
         return ""
@@ -65,7 +89,8 @@ def _gamble_rule(topic: str) -> str:
 ŞANS OYUNU KURALI: Asla kesin kazanç vaat etme ("ikramiyeyi kazanacaksın",
 "köşeyi döneceksin", "zengin olacaksın" YOK). "Şansın açık", "bu sayı sana
 iyi gelebilir", "denemek için keyifli bir gün" gibi yumuşak, eğlenceli dil
-kullan.""" + ("" if _re.search(r"sayı|sayi|rakam", topic.lower()) else """
+kullan.""" + ("" if _re.search(r"sayı(?!sal)|sayi(?!sal)|rakam",
+                                topic.lower()) else """
 SAYI KURALI: Hiçbir sayı ya da rakam verme (şanslı sayı, rakam, numara YOK);
 şansı renk, an, his ve davranışla anlat.""")
 
@@ -150,16 +175,34 @@ def build_content(topic: str, label: str = "Hafta Sonu Özel",
                   context: str = "") -> dict:
     from zodiac import normalize_sign, get_sign
     from services.images import fetch_video_file
-    raw, provider = call_llm_with_fallback(_prompt(topic, context), max_tokens=1500)
-    data = parse_llm_json(raw)
-    items = []
-    for it in data.get("items", []):
-        key = normalize_sign(it.get("sign", ""))
-        if key and it.get("reason") and key not in [k for k, _ in items]:
-            items.append((key, it))
+    no_num = _no_numbers(topic)
+    for attempt in range(3):
+        raw, provider = call_llm_with_fallback(_prompt(topic, context),
+                                               max_tokens=1500)
+        data = parse_llm_json(raw)
+        items = []
+        for it in data.get("items", []):
+            key = normalize_sign(it.get("sign", ""))
+            if key and it.get("reason") and key not in [k for k, _ in items]:
+                items.append((key, it))
+        if len(items) < 3:
+            continue
+        items = items[:3]
+        texts = [data.get("hook", "")] + [it.get("reason", "") + " "
+                                          + it.get("short", "")
+                                          for _, it in items]
+        if not no_num or not any(_has_number(t) for t in texts):
+            break
+        log.info(f"Sayı içeren metin geldi, yeniden yazdırılıyor ({attempt + 1})")
     if len(items) < 3:
         raise RuntimeError("LLM 3 geçerli burç üretmedi")
-    items = items[:3]
+    if no_num:
+        # Son çare: sayı geçen cümleleri çıkar
+        data["hook"] = _drop_number_sentences(data.get("hook", ""))
+        for _, it in items:
+            it["reason"] = _drop_number_sentences(it.get("reason", ""))
+            if _has_number(it.get("short", "")):
+                it["short"] = ""
 
     from services.tr_spell import fix_turkish
     fixed = fix_turkish([data.get("title", topic), data.get("hook", "")]
