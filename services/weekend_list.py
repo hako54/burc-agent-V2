@@ -302,6 +302,13 @@ def _publish(out: str, cover: str, data: dict) -> dict:
     if data.get("topic"):
         # Elle verilen/önizlemeden yayınlanan konu da geçmişe girsin
         mark_topic_used(data["topic"], data.get("pool", ""))
+    import re as _re
+    if _re.search(r"loto|piyango|şans oyun|sans oyun|iddaa",
+                  (data.get("topic") or "").lower()):
+        # Şans oyunu içeriği: eğlence notu (platform kuralları)
+        data["caption"] = (data.get("caption", "").rstrip() +
+                           "\n\n⚠️ Eğlence amaçlıdır. Şans oyunlarını "
+                           "sorumlulukla ve 18 yaş üstüysen oyna.")
     yt_url = _upload_youtube(out, data, thumbnail_path=cover)
     caption = instagram.build_caption(
         data["title"], data["caption"], data["hashtags"],
