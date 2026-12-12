@@ -365,57 +365,39 @@ def make_sign_cover(frame_path: str, sign_name: str, symbol: str,
 
 
 def make_list_cover(frame_path: str, title: str, signs: list,
-                    accent_hex: str, dst: str,
-                    label: str = "🔥 HAFTA SONU ÖZEL") -> str:
-    """Hafta sonu liste videosu kapağı: astrolog + eğik sarı 'HAFTA SONU
-    ÖZEL' etiketi + renkli şeritler üzerinde dev başlık + 3 burç
-    madalyonu. signs: [(sembol, ad), ...]"""
+                    accent_hex: str, dst: str, label: str = "") -> str:
+    """Liste videosu kapağı / ilk ekranı: üstte dev başlık, altında her
+    burç için madalyon (sembol) + burç adı + kısa komik bilgi.
+    signs: [(sembol, ad) ya da (sembol, ad, kısa_bilgi), ...]
+    ('Hafta Sonu Özel' etiketi yerine izleyici burcunu ilk saniyede görür.)
+    """
     from services.tr_locale import tr_upper
     from services.video import _wrap_lines
     ac = _hex_to_rgb(accent_hex or "#e63946")
     gold = (255, 212, 0)
     base = _cover_base(frame_path, accent_hex)
-    # Daha koyu alt yarı: yazılar patlasın
-    shade = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shade)
-    for y in range(int(H * 0.40), H):
-        a = int(150 * (y - H * 0.40) / (H * 0.60))
-        sd.line([(0, y), (W, y)], fill=(5, 2, 12, a))
-    base.alpha_composite(shade)
-
-    # 1) Eğik etiket
-    lf = _get_font(64)
+    base.alpha_composite(Image.new("RGBA", (W, H), (6, 3, 14, 110)))
     tmp = ImageDraw.Draw(base)
-    lw = text_width(tmp, label, lf)
-    tag = Image.new("RGBA", (lw + 90, 130), (0, 0, 0, 0))
-    td = ImageDraw.Draw(tag)
-    td.rounded_rectangle([0, 0, lw + 89, 129], radius=26,
-                         fill=gold + (255,), outline=(0, 0, 0, 255), width=6)
-    draw_text(tag, td, (45, 28), label, lf, (20, 10, 0, 255))
-    tag = tag.rotate(6, expand=True, resample=Image.BICUBIC)
-    # Profil ızgarası 3:4 kırpıyor: etiket ve madalyonlar güvenli alanda
-    base.alpha_composite(tag, ((W - tag.width) // 2, 255))
 
-    # 2) Dev başlık: her satır renkli şerit üzerinde
+    # 1) Başlık (renkli şeritler) — profil ızgarasının güvenli alanında
     text = tr_upper(title)
-    size = 132
+    size = 120
     while True:
         f = _get_font(size)
         lines = _wrap_lines(tmp, text, f, W - 140)
-        if len(lines) <= 3 or size <= 84:
+        if len(lines) <= 3 or size <= 80:
             break
         size -= 8
-    # Tek başına kalan emoji satırını bir üstteki satıra al
     if len(lines) > 1 and len(lines[-1].strip()) <= 2:
         lines = lines[:-2] + [lines[-2] + " " + lines[-1].strip()]
-    lh = int(size * 1.28)
-    y = int(H * 0.55) - lh * len(lines) // 2
+    lh = int(size * 1.26)
+    y = int(H * 0.30) - lh * len(lines) // 2
     for i, ln in enumerate(lines):
         w = text_width(tmp, ln, f)
         x = (W - w) // 2
-        bg = gold if i == len(lines) - 1 else ac
-        fg = (20, 10, 0, 255) if bg == gold else (255, 255, 255, 255)
-        bar = Image.new("RGBA", (w + 60, lh - 10), bg + (255,))
+        bgc = gold if i == len(lines) - 1 else ac
+        fg = (20, 10, 0, 255) if bgc == gold else (255, 255, 255, 255)
+        bar = Image.new("RGBA", (w + 60, lh - 10), bgc + (255,))
         bar = bar.rotate(-2 if i % 2 else 2, expand=True,
                          resample=Image.BICUBIC)
         base.alpha_composite(bar, (x - 30 - (bar.width - w - 60) // 2,
@@ -424,23 +406,35 @@ def make_list_cover(frame_path: str, title: str, signs: list,
         draw_text(base, d, (x, y + int(size * 0.08)), ln, f, fg)
         y += lh
 
-    # 3) Burç madalyonları
-    n = max(1, len(signs[:3]))
-    r = 105
-    gap = (W - n * 2 * r) // (n + 1)
-    cy = int(H * 0.765)
-    sf, nf = _get_font(120), _get_font(46)
+    # 2) Burç satırları: madalyon + ad + kısa bilgi
+    rows = [tuple(s) + ("",) * (3 - len(s)) for s in signs[:3]]
+    r = 82
+    row_h = 236
+    top = int(H * 0.50)
+    sf, nf, kf = _get_font(96), _get_font(66), _get_font(50)
     d = ImageDraw.Draw(base)
-    for i, (sym, name) in enumerate(signs[:3]):
-        cx = gap + r + i * (2 * r + gap)
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(12, 6, 24, 235),
-                  outline=gold + (255,), width=8)
+    for i, (sym, name, short) in enumerate(rows):
+        cy = top + i * row_h + r
+        cx = 70 + r
+        d.rounded_rectangle([40, cy - r - 18, W - 40, cy + r + 18],
+                            radius=36, fill=(12, 6, 24, 200),
+                            outline=ac + (255,), width=4)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(20, 10, 36, 255),
+                  outline=gold + (255,), width=6)
         sw = text_width(d, sym, sf)
-        draw_text(base, d, (cx - sw // 2, cy - 78), sym, sf, ac + (255,))
-        label = tr_upper(name)
-        nw = text_width(d, label, nf)
-        _outlined(base, d, (cx - nw // 2, cy + r + 14), label, nf,
-                  (255, 255, 255, 255), 3)
+        draw_text(base, d, (cx - sw // 2, cy - 62), sym, sf, gold + (255,))
+        tx = cx + r + 34
+        maxw = W - 70 - tx
+        nm = f"{i + 1}. {tr_upper(name)}"
+        if short:
+            draw_text(base, d, (tx, cy - 82), nm, nf, gold + (255,))
+            kl = _wrap_lines(d, short, kf, maxw)[:2]
+            ky = cy - 6 if len(kl) == 1 else cy - 14
+            for k in kl:
+                draw_text(base, d, (tx, ky), k, kf, (255, 255, 255, 255))
+                ky += 60
+        else:
+            draw_text(base, d, (tx, cy - 40), nm, nf, gold + (255,))
     Path(dst).parent.mkdir(parents=True, exist_ok=True)
     base.convert("RGB").save(dst, "JPEG", quality=92)
     return dst
