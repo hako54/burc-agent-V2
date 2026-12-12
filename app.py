@@ -1184,6 +1184,9 @@ def presenter_look_remix(name):
     from services import presenter_looks as pl
     try:
         if request.method == "GET":
+            gid = request.args.get("gid")
+            if gid:
+                return jsonify(pl.fetch_v3_generation(name, gid))
             return jsonify(pl.generation_status(name))
         b = request.get_json(silent=True) or {}
         return jsonify(pl.remix_v3(name, b.get("prompt", ""),
