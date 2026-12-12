@@ -1251,9 +1251,23 @@ def _render_video_impl(content: dict, output_path: str,
         intro_dur = p_intro.duration
     else:
         intro_face = content.get("intro_face_image", "")
-        intro_clip = _make_intro_clip(intro_dur, sign_name, sign_symbol,
-                                      accent, bg, subtitle=intro_subtitle,
-                                      face_image_path=intro_face)
+        card = content.get("list_cover_image")
+        if card and os.path.exists(card):
+            # Liste videosu: ilk ekranda başlık + 3 burç ve kısa bilgileri
+            card_img = np.asarray(Image.open(card).convert("RGB").resize((W, H)))
+
+            def _card_frame(t, _img=card_img, _d=intro_dur):
+                z = 1.0 + 0.04 * min(t / max(_d, 0.1), 1.0)
+                im = Image.fromarray(_img)
+                cw, ch = int(W / z), int(H / z)
+                x0, y0 = (W - cw) // 2, (H - ch) // 2
+                return np.asarray(im.crop((x0, y0, x0 + cw, y0 + ch))
+                                  .resize((W, H), Image.BILINEAR))
+            intro_clip = VideoClip(_card_frame, duration=intro_dur)
+        else:
+            intro_clip = _make_intro_clip(intro_dur, sign_name, sign_symbol,
+                                          accent, bg, subtitle=intro_subtitle,
+                                          face_image_path=intro_face)
         intro_audio_end = min(intro_dur, intro_audio.duration + 0.3)
         intro_audio_faded = intro_audio.audio_fadeout(0.3)
         intro_clip = intro_clip.set_audio(

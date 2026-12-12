@@ -67,6 +67,7 @@ Sadece JSON döndür:
   "items": [
     {{"sign": "Burç adı (ör. Akrep)",
       "reason": "Seslendirilecek 1-2 kısa cümle, en fazla 24 kelime, 'Bir numara: Akrep.' gibi başlamasın",
+      "short": "Kapakta burç adının altında yazacak 2-5 kelimelik komik, vurucu özet (ör. 'Gülümser ama içten yanar')",
       "video_query": "Bu burcu ve gerekçeyi anlatan İngilizce stok video arama sorgusu (ör. 'woman mysterious glance night city')"}}
   ],
   "caption": "Instagram/YouTube açıklaması (2-3 cümle; 'Burcunu yorumlara yaz, arkadaşını etiketle' çağrısı)",
@@ -143,6 +144,12 @@ def build_content(topic: str, label: str = "Hafta Sonu Özel") -> dict:
     fixed = fix_turkish([data.get("title", topic), data.get("hook", "")]
                         + [it["reason"] for _, it in items])
     title, hook, reasons = fixed[0], fixed[1], fixed[2:]
+    shorts = []
+    for (_, it), reason in zip(items, reasons):
+        sh = (it.get("short") or "").strip().strip(".")
+        if not sh or len(sh.split()) > 7:
+            sh = " ".join(reason.split()[:5]).rstrip(",.;") + "…"
+        shorts.append(sh)
 
     stamp = now_local().strftime("%Y%m%d_%H%M%S")
     used, segments, videos, queries = set(), [], [], []
@@ -164,7 +171,9 @@ def build_content(topic: str, label: str = "Hafta Sonu Özel") -> dict:
         "title": title, "hook_text": title, "intro_text": hook,
         # Liste başlığı her bölümde üstte (Shorts küçük resmi için)
         "segment_header": tr_upper(title),
-        "main_label": label, "main_icon": "🔮",
+        # 'Hafta Sonu Özel' yerine listedeki burçlar
+        "main_label": " · ".join(get_sign(k)["name"] for k, _ in items),
+        "main_icon": "🔮",
         "intro_subtitle": "Burç listesi", "outro_subtitle": "Takipte kal 🔮",
         "accent_color": data.get("accent_color") or "#d4af37",
         "background_color": "#120a1f",
@@ -174,6 +183,8 @@ def build_content(topic: str, label: str = "Hafta Sonu Özel") -> dict:
         "caption": data.get("caption", ""),
         "hashtags": data.get("hashtags", []),
         "signs": [get_sign(k) for k, _ in items],
+        "list_items": [(get_sign(k)["symbol"], get_sign(k)["name"], sh)
+                       for (k, _), sh in zip(items, shorts)],
         "topic": topic, "provider": provider,
     }
     from services import presenter
@@ -195,6 +206,21 @@ def build_content(topic: str, label: str = "Hafta Sonu Özel") -> dict:
     return content
 
 
+def _first_broll_frame(content: dict, dst: str) -> str:
+    """İlk stok videodan bir kare (kapak/ilk ekran zemini)."""
+    for v in content.get("segment_videos") or []:
+        if v and os.path.exists(v):
+            try:
+                import subprocess
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1",
+                                "-i", v, "-frames:v", "1", dst],
+                               check=True, timeout=60)
+                return dst
+            except Exception as e:
+                log.warning(f"Stok video karesi alınamadı: {e}")
+    return ""
+
+
 LABELS = {"": "Hafta Sonu Özel", "pazartesi": "Bu Hafta Özel",
           "carsamba": "Hafta Ortası Özel"}
 
@@ -212,13 +238,18 @@ def produce(topic: str = None, publish: bool = True, pool: str = "") -> dict:
     content = build_content(topic, label)
     stamp = now_local().strftime("%Y%m%d_%H%M%S")
     out = str(OUTPUT_DIR / f"burc_liste_{stamp}.mp4")
+    # İlk ekran kartı (astrolog klibi yoksa videonun açılışı): ilk stok
+    # videonun karesi üzerinde başlık + 3 burç ve kısa bilgileri
+    bg_frame = _first_broll_frame(content, out.replace(".mp4", "_bg.jpg"))
+    content["list_cover_image"] = make_list_cover(
+        bg_frame, content["title"], content["list_items"],
+        content["accent_color"], out.replace(".mp4", "_intro_card.jpg"))
     render_video(content, out, voice_config=_voice_config())
 
     cover = make_list_cover(
-        content.get("presenter_frame") or "", content["title"],
-        [(s["symbol"], s["name"]) for s in content["signs"]],
-        content["accent_color"], out.replace(".mp4", "_cover.jpg"),
-        label=f"🔥 {tr_upper(label)}")
+        content.get("presenter_frame") or bg_frame, content["title"],
+        content["list_items"], content["accent_color"],
+        out.replace(".mp4", "_cover.jpg"))
 
     data = {"title": content["title"], "caption": content["caption"],
             "hashtags": content["hashtags"], "topic": topic, "pool": pool}
