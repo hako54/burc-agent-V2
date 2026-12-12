@@ -1013,6 +1013,67 @@ def weekend_list_fix_cover():
         return jsonify({"error": str(e)[:400]}), 400
 
 
+_yearly_jobs = {}
+
+
+@app.route("/api/yearly/status")
+def yearly_status():
+    from services import yearly
+    st = yearly.status()
+    st["jobs"] = _yearly_jobs
+    return jsonify(st)
+
+
+@app.route("/api/yearly/preview", methods=["POST"])
+def yearly_preview():
+    """POST {sign}: 2027 videosunu üretir (yayınlamaz), Telegram'a gönderir.
+    sign='tanitim' tanıtım videosu."""
+    from services import yearly
+    sign = (request.get_json(silent=True) or {}).get("sign", "")
+    if sign not in yearly.ORDER + [yearly.TEASER]:
+        return jsonify({"error": "Geçersiz burç"}), 400
+
+    def run():
+        _yearly_jobs[sign] = {"status": "running"}
+        try:
+            _yearly_jobs[sign] = dict(yearly.produce(sign), status="done")
+        except Exception as e:
+            log.exception("2027 önizleme hatası")
+            _yearly_jobs[sign] = {"status": "error", "error": str(e)[:300]}
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify({"status": "running"})
+
+
+@app.route("/api/yearly/publish", methods=["POST"])
+def yearly_publish():
+    from services import yearly
+    sign = (request.get_json(silent=True) or {}).get("sign", "")
+    try:
+        return jsonify(yearly.publish(sign))
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 400
+
+
+@app.route("/api/yearly/approve", methods=["POST"])
+def yearly_approve():
+    """POST {approved: true}: seri her akşam otomatik yayınlansın."""
+    from services import yearly
+    st = yearly._state()
+    st["approved"] = bool((request.get_json(silent=True) or {}).get("approved"))
+    yearly._save_state(st)
+    return jsonify({"approved": st["approved"]})
+
+
+@app.route("/api/yearly/file/<sign>/<name>")
+def yearly_file(sign, name):
+    from services import yearly
+    from flask import send_file
+    p = yearly._data_dir() / os.path.basename(sign) / os.path.basename(name)
+    if not p.exists():
+        return jsonify({"error": "Bulunamadı"}), 404
+    return send_file(str(p))
+
+
 @app.route("/api/weekend-list/publish", methods=["POST"])
 def weekend_list_publish():
     """Hafta sonu liste videosunu yayınlar (YouTube + Instagram).

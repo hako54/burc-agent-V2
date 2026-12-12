@@ -319,6 +319,20 @@ def start_scheduler():
     except Exception as e:
         log.warning(f"Yedek zamanlaması kurulamadı: {e}")
 
+    # 2027 burç yorumları serisi (onaydan sonra her akşam bir burç)
+    try:
+        from services import yearly
+        yh, ym = map(int, os.environ.get("YEARLY_TIME", "19:15").split(":"))
+        scheduler.add_job(
+            yearly.daily_job,
+            CronTrigger(hour=yh, minute=ym, timezone=tz),
+            id="yearly_series", name="2027 burç yorumları",
+            misfire_grace_time=3600, replace_existing=True,
+        )
+        log.info(f"📅 2027 burç yorumları @ {yh:02d}:{ym:02d}")
+    except Exception as e:
+        log.warning(f"2027 serisi zamanlanamadı: {e}")
+
     # Haftalık sağlık kontrolü → Telegram raporu
     try:
         from services import health
