@@ -172,10 +172,11 @@ def _voice_config() -> dict:
 
 
 def build_content(topic: str, label: str = "Hafta Sonu Özel",
-                  context: str = "", broll: list = None) -> dict:
+                  context: str = "", broll: list = None,
+                  no_numbers: bool = False) -> dict:
     from zodiac import normalize_sign, get_sign
     from services.images import fetch_video_file
-    no_num = _no_numbers(topic)
+    no_num = no_numbers or _no_numbers(topic)
     for attempt in range(3):
         raw, provider = call_llm_with_fallback(_prompt(topic, context),
                                                max_tokens=1500)
@@ -308,7 +309,8 @@ def produce(topic: str = None, publish: bool = True, pool: str = "",
     topic = topic or _list_topic(pool)
     label = LABELS.get(pool, LABELS[""])
     content = build_content(topic, label, context,
-                            broll=options.get("broll"))
+                            broll=options.get("broll"),
+                            no_numbers=bool(options.get("no_numbers")))
     if options.get("broll_dim"):
         content["broll_dim"] = float(options["broll_dim"])
     if options.get("avatar"):
