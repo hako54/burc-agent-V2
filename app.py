@@ -1177,6 +1177,33 @@ def presenter_look_generate(name):
         return jsonify({"error": str(e)[:400]}), 400
 
 
+@app.route("/api/presenter/looks/remix/<name>", methods=["GET", "POST"])
+def presenter_look_remix(name):
+    """POST {prompt, identity_urls, num, reference_url}: HeyGen v3 ile aynı
+    kişiden yeni görünüm adayları. GET: durum."""
+    from services import presenter_looks as pl
+    try:
+        if request.method == "GET":
+            return jsonify(pl.generation_status(name))
+        b = request.get_json(silent=True) or {}
+        return jsonify(pl.remix_v3(name, b.get("prompt", ""),
+                                   b.get("identity_urls") or [],
+                                   int(b.get("num", 3)),
+                                   b.get("reference_url", "")))
+    except Exception as e:
+        return jsonify({"error": str(e)[:400]}), 400
+
+
+@app.route("/api/presenter/looks/file/<name>")
+def presenter_look_file(name):
+    from services import presenter_looks as pl
+    from flask import send_file
+    p = pl._dir() / os.path.basename(name)
+    if not p.exists():
+        return jsonify({"error": "Bulunamadı"}), 404
+    return send_file(str(p), mimetype="image/png")
+
+
 @app.route("/api/presenter/looks/<name>", methods=["POST", "DELETE"])
 def presenter_look(name):
     """POST: adayı HeyGen'e yükler. DELETE: ortamı listeden çıkarır."""
