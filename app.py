@@ -982,6 +982,17 @@ def music_file(name):
 _list_preview = {}
 
 
+@app.route("/api/weekend-list/slot", methods=["POST"])
+def weekend_list_slot():
+    """POST {slot}: son önizlemeyi adlandırılmış yuvaya kaydeder."""
+    from services import weekend_list
+    b = request.get_json(silent=True) or {}
+    try:
+        return jsonify({"slot": weekend_list.save_slot(b.get("slot", ""))})
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 400
+
+
 @app.route("/api/weekend-list/publish", methods=["POST"])
 def weekend_list_publish():
     """Hafta sonu liste videosunu yayınlar (YouTube + Instagram).
@@ -994,7 +1005,8 @@ def weekend_list_publish():
         _list_preview.clear()
         _list_preview["status"] = "publishing"
         try:
-            res = (weekend_list.publish_preview() if body.get("preview")
+            res = (weekend_list.publish_preview(body.get("slot", ""))
+                   if body.get("preview")
                    else weekend_list.produce(topic=body.get("topic") or None))
             _list_preview.update(res, status="published")
         except Exception as e:
