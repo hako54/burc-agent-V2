@@ -63,15 +63,26 @@ def _no_numbers(topic: str) -> bool:
 def _has_number(text: str) -> bool:
     import re as _re
     return bool(_re.search(
-        r"\d|\b(iki|dört|beş|altı|yedi|sekiz|dokuz|rakam|numara)\w*"
+        r"\d|\b(iki|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|"
+        r"altmış|yetmiş|seksen|doksan|yüz|rakam|numara)\b\w*"
         r"|\bsayı(?!sal)\w*", (text or "").lower()))
 
 
 def _drop_number_sentences(text: str) -> str:
     import re as _re
     parts = _re.split(r"(?<=[.!?…])\s+", (text or "").strip())
-    kept = [p for p in parts if not _has_number(p)]
-    return " ".join(kept) if kept else (text or "")
+    kept = []
+    for p in parts:
+        if not _has_number(p):
+            kept.append(p)
+            continue
+        # Cümlenin sayı geçmeyen yan cümlelerini koru
+        bits = [b.strip() for b in _re.split(r"[,;]", p)
+                if b.strip() and not _has_number(b)]
+        if bits:
+            t = ", ".join(bits).rstrip(".!") + "!"
+            kept.append(t[0].upper() + t[1:])
+    return " ".join(kept) if kept else "Bu akşam şans senden yana!"
 
 
 def _context_block(context: str) -> str:
