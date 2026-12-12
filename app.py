@@ -993,6 +993,26 @@ def weekend_list_slot():
         return jsonify({"error": str(e)[:300]}), 400
 
 
+@app.route("/api/weekend-list/fix-cover", methods=["POST"])
+def weekend_list_fix_cover():
+    """multipart: file (kapak jpg), slot, youtube_id, repost_ig (1/0)."""
+    from services import weekend_list
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error": "Kapak dosyası yok"}), 400
+    path = str(weekend_list.OUTPUT_DIR / "fix_cover.jpg")
+    weekend_list.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    f.save(path)
+    try:
+        return jsonify(weekend_list.fix_cover(
+            request.form.get("slot", ""), path,
+            request.form.get("youtube_id", ""),
+            request.form.get("repost_ig", "1") == "1"))
+    except Exception as e:
+        log.exception("Kapak düzeltme")
+        return jsonify({"error": str(e)[:400]}), 400
+
+
 @app.route("/api/weekend-list/publish", methods=["POST"])
 def weekend_list_publish():
     """Hafta sonu liste videosunu yayınlar (YouTube + Instagram).

@@ -344,7 +344,8 @@ def produce(topic: str = None, publish: bool = True, pool: str = "",
     cover = make_list_cover(
         content.get("presenter_frame") or bg_frame, content["title"],
         content["list_items"], content["accent_color"],
-        out.replace(".mp4", "_cover.jpg"))
+        out.replace(".mp4", "_cover.jpg"),
+        hero=bool(content.get("presenter_frame")))
 
     data = {"title": content["title"], "caption": content["caption"],
             "hashtags": content["hashtags"], "topic": topic, "pool": pool}
@@ -447,3 +448,38 @@ def weekday_job(pool: str) -> None:
                     f"üretilemedi: {str(e)[:200]}")
         except Exception:
             pass
+
+
+def fix_cover(slot: str, cover_path: str, youtube_id: str = "",
+              repost_ig: bool = True) -> dict:
+    """Yayınlanmış bir liste videosunun kapağını düzeltir: YouTube kapağı
+    değiştirilir; Instagram kapağı API ile değişmediği için video yeni
+    kapakla yeniden paylaşılır (eskisini elle silmek gerekir)."""
+    import json
+    import shutil
+    from services import instagram
+    pdir = _preview_dir() / "slots" / slot
+    data = json.loads((pdir / "preview.json").read_text(encoding="utf-8"))
+    shutil.copyfile(cover_path, pdir / "preview_cover.jpg")
+    out = {}
+    if youtube_id:
+        from services.youtube import get_youtube_service
+        from googleapiclient.http import MediaFileUpload
+        yt = get_youtube_service(channel_id="burc")
+        yt.thumbnails().set(videoId=youtube_id, media_body=MediaFileUpload(
+            cover_path, mimetype="image/jpeg")).execute()
+        out["youtube_thumbnail"] = "ok"
+    if repost_ig:
+        stamp = now_local().strftime("%Y%m%d_%H%M%S")
+        video = str(OUTPUT_DIR / f"burc_liste_{stamp}.mp4")
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pdir / "preview.mp4", video)
+        yt_url = f"https://youtube.com/shorts/{youtube_id}" if youtube_id else None
+        caption = instagram.build_caption(
+            data["title"], data["caption"], data["hashtags"],
+            youtube_url=yt_url)
+        item = instagram.enqueue("ig", "liste", video, caption,
+                                 cover_path=cover_path)
+        instagram.process_queue()
+        out["instagram_queue"] = item["id"]
+    return out
