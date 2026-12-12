@@ -32,7 +32,7 @@ YEAR = int(os.environ.get("YEARLY_YEAR", "2027"))
 OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", "output"))
 ORDER = ["koc", "boga", "ikizler", "yengec", "aslan", "basak",
          "terazi", "akrep", "yay", "oglak", "kova", "balik"]
-DEFAULT_LOOK = "9958738e1673925535f0820e34805d73"   # bordo yılbaşı görünümü
+DEFAULT_LOOK = "973eef020437ea4b261092630411ed59"   # kırmızı kürklü yılbaşı görünümü
 W, H = 1080, 1920
 RED, DARK, GOLD = (122, 14, 22), (40, 4, 10), (236, 196, 92)
 
@@ -50,7 +50,7 @@ def look_id() -> str:
 def look_image() -> str:
     """Kapak için astrolog görseli (presenter_looks adayı)."""
     p = Path(os.environ.get("DATA_DIR", "data")) / "presenter_looks" / \
-        os.environ.get("YEARLY_LOOK_IMAGE", "yilbasi3.png")
+        os.environ.get("YEARLY_LOOK_IMAGE", "glamx1.png")
     return str(p) if p.exists() else ""
 
 
