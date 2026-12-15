@@ -87,15 +87,41 @@ def _sign_word(w: str):
     return None
 
 
+_EMOJI = {"♈": "koc", "♉": "boga", "♊": "ikizler", "♋": "yengec",
+          "♌": "aslan", "♍": "basak", "♎": "terazi", "♏": "akrep",
+          "♐": "yay", "♑": "oglak", "♒": "kova", "♓": "balik"}
+# Günlük dilde başka anlamı da olan burç adları (koç, boğa, aslan, yay,
+# balık): uzun yorumda yalnızca "burç" ya da ek ile birlikte sayılır
+_AMBIGUOUS = {"koc", "boga", "aslan", "yay", "balik"}
+
+
 def _sign_in(text: str):
+    """Yorumdaki burç. Kısa yorumlarda (1-4 kelime) her burç adı; uzun
+    yorumlarda ("Amin inşallah ben de kova burcuyum ♒") burç emojisi,
+    "burç" kelimesi ya da tek anlamlı burç adı (kova, akrep, başak...)."""
     import re
-    # Yalnızca harf grupları (emoji/noktalama bitişik olsa da: "Kova🤲❤️")
-    words = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû'’]+", text or "")
-    if not 1 <= len(words) <= 4:
+    from services.tr_locale import tr_lower
+    t = text or ""
+    words = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû'’]+", t)
+    if 1 <= len(words) <= 4:
+        for w in words:
+            key = _sign_word(w)
+            if key:
+                return key
+    for ch, key in _EMOJI.items():
+        if ch in t:
+            return key
+    if not 5 <= len(words) <= 25:
         return None
-    for w in words:
+    low = [tr_lower(w).replace("'", "").replace("’", "").translate(_ASCII)
+           for w in words]
+    has_burc = any(w.startswith("burc") for w in low)
+    for w, a in zip(words, low):
         key = _sign_word(w)
-        if key:
+        if not key:
+            continue
+        # "koçum", "aslanım" hitap da olabilir: çok anlamlılarda "burç" şart
+        if key not in _AMBIGUOUS or has_burc:
             return key
     return None
 
@@ -390,6 +416,67 @@ def overview(days: int = 3) -> list:
                 "my_reply": next((r.get("text", "")[:160] for r in reps
                                   if r.get("username") == my_name), None),
                 "type": ("burç" if _sign_in(c.get("text", "")) else "?")})
+    return out
+
+
+def resend_missed_dms(days: int = 7, dry_run: bool = False) -> list:
+    """Burç yazıp DM almamış yorumlara (eski tanıma uzun yorumları
+    kaçırıyordu) geriye dönük DM gönderir. Instagram özel cevabı yorumdan
+    sonraki 7 gün içinde ve yorum başına bir kez mümkün."""
+    from services import instagram
+    st = _load_state()
+    sent_set = set(st.setdefault("late_dm", []))
+    me = instagram.account_info()
+    uid, my_name = str(me.get("user_id")), me.get("username", "")
+    since = datetime.now(timezone.utc) - timedelta(days=min(days, 7))
+    media = instagram._api("GET", f"{uid}/media", fields="id,timestamp",
+                           limit=80).get("data", [])
+    out = []
+    for m in media:
+        if datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z") < since:
+            continue
+        cs = _all_comments(instagram, m["id"],
+                           "id,text,username,timestamp,replies{id,username,text}")
+        for c in cs:
+            cid, ctext = c["id"], c.get("text", "")
+            if c.get("username") == my_name or cid in sent_set:
+                continue
+            try:
+                cts = datetime.strptime(c["timestamp"], "%Y-%m-%dT%H:%M:%S%z")
+                if cts < datetime.now(timezone.utc) - timedelta(days=6, hours=20):
+                    continue
+            except Exception:
+                pass
+            key = _sign_in(ctext)
+            if not key:
+                continue
+            reps = (c.get("replies") or {}).get("data", [])
+            mine = [r.get("text", "") for r in reps
+                    if r.get("username") == my_name]
+            if any("DM" in r for r in mine):
+                continue  # DM zaten gitmiş
+            item = {"id": cid, "user": c.get("username"), "text": ctext[:80],
+                    "sign": key}
+            if not dry_run:
+                text = _sign_message(key, st)
+                ok = _send_dm(instagram, uid, cid, text, ctext, my_name)
+                item["dm"] = ok
+                if ok:
+                    from zodiac import get_sign
+                    who = c.get("username")
+                    note = (f"Sana özel {get_sign(key)['name']} kartın "
+                            f"DM kutunda 💌")
+                    try:
+                        instagram._api("POST", f"{cid}/replies",
+                                       message=f"@{who} {note}" if who else note)
+                    except Exception as e:
+                        log.warning(f"DM notu yazılamadı: {e}")
+                    st["late_dm"].append(cid)
+                    if cid not in st["done"]:
+                        st["done"].append(cid)
+                    _save_state(st)
+                time.sleep(3)
+            out.append(item)
     return out
 
 

@@ -1417,6 +1417,18 @@ def instagram_dm_send():
         return jsonify({"error": str(e)[:400]}), 400
 
 
+@app.route("/api/instagram/comments/resend-dms", methods=["POST"])
+def ig_comments_resend_dms():
+    """POST {dry_run?, days?}: burç yazıp DM almamış yorumlara DM gönderir."""
+    from services import ig_comments
+    b = request.get_json(silent=True) or {}
+    try:
+        return jsonify(ig_comments.resend_missed_dms(
+            int(b.get("days", 7)), bool(b.get("dry_run", False))))
+    except Exception as e:
+        return jsonify({"error": str(e)[:400]}), 400
+
+
 @app.route("/api/instagram/comments/repair", methods=["GET", "POST"])
 def instagram_comments_repair():
     """GET: JSON olarak bozuk giden cevapları listeler; POST: düzeltir."""
