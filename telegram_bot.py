@@ -33,6 +33,12 @@ _batch_running = False
 _batch_lock = threading.Lock()
 
 
+
+def _safe_err(e) -> str:
+    """Hata metninden bot token'ını gizler (URL'ler loglara düşmesin)."""
+    import re as _re
+    return _re.sub(r"/bot[0-9]+:[A-Za-z0-9_-]+", "/bot***", str(e))
+
 def _bot_token() -> str:
     return os.environ.get("TELEGRAM_BOT_TOKEN", "")
 
@@ -61,7 +67,7 @@ def send(text: str, chat_id: str = None):
             verify=False,
         )
     except Exception as e:
-        log.warning(f"Telegram send hata: {e}")
+        log.warning(f"Telegram send hata: {_safe_err(e)}")
 
 
 def send_video(video_path: str, caption: str, chat_id: str = None):
@@ -103,7 +109,7 @@ def send_video(video_path: str, caption: str, chat_id: str = None):
         log.warning(f"sendVideo HTTP {r.status_code}: {r.text[:200]}")
         return False
     except Exception as e:
-        log.warning(f"Video gönderilemedi: {e}")
+        log.warning(f"Video gönderilemedi: {_safe_err(e)}")
         return False
 
 
@@ -762,7 +768,7 @@ def start_polling():
         except requests.exceptions.Timeout:
             pass
         except Exception as e:
-            log.warning(f"Polling hatası: {e}")
+            log.warning(f"Polling hatası: {_safe_err(e)}")
             time.sleep(5)
 
 
