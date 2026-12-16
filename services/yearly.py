@@ -123,9 +123,70 @@ def _teaser_content() -> dict:
             "provider": "sabit"}
 
 
+GENERAL = "genel"
+
+
+def _general_content() -> dict:
+    """Tüm burçları kapsayan tek video: 2027 burç sıralaması (12'den 1'e).
+    İzleyici kendi burcunu görmek için sonuna kadar izler."""
+    from zodiac import get_sign
+    start = os.environ.get("YEARLY_START_TEXT", "19 Aralık")
+    names = {k: get_sign(k)["name"] for k in ORDER}
+    prompt = f"""Sen sıcak, esprili bir Türk astroloğusun. {YEAR} yılı için 12
+burcu "yılı en parlak geçecek burçlar" sıralamasına koy (12. sıradan 1.
+sıraya). Her burç için kameraya konuşur gibi EN FAZLA 9 kelimelik tek,
+pozitif cümle yaz (sonlarda olanlar bile umutlu olsun: "yavaş başlar ama
+güçlü biter" gibi; korkutma yok, kesin vaat yok). Gezegenleri genel ifadeyle
+kullan, tarih uydurma. Burç anahtarları: {json.dumps(names, ensure_ascii=False)}
+TÜRKÇE İMLA doğru olsun. Sayıları yazıyla yaz.
+Sadece JSON:
+{{"ranking": [{{"sign": "anahtar", "caption": "en fazla 5 kelime", "narration": "..."}}, ... 12 öğe, ilk öğe 12. sıra, son öğe 1. sıra],
+ "caption": "2-3 cümlelik açıklama, sonunda 'Burcun kaçıncı sırada? Yorumlara yaz!'",
+ "hashtags": ["#{YEAR}burcyorumlari", "... toplam 12-16 etiket"]}}"""
+    raw, provider = call_llm_with_fallback(prompt, max_tokens=1800)
+    data = parse_llm_json(raw)
+    rank = [r for r in data.get("ranking", []) if r.get("sign") in names]
+    if sorted(r["sign"] for r in rank) != sorted(ORDER):
+        raise RuntimeError("Sıralama 12 burcu tam içermiyor")
+    words = ["Birinci", "İkinci", "Üçüncü", "Dördüncü", "Beşinci", "Altıncı",
+             "Yedinci", "Sekizinci", "Dokuzuncu", "Onuncu", "On birinci",
+             "On ikinci"]
+    try:
+        from services.tr_spell import fix_turkish
+        fixed = fix_turkish([r["narration"] for r in rank])
+        for r, t in zip(rank, fixed):
+            r["narration"] = t or r["narration"]
+    except Exception as e:
+        log.warning(f"İmla kontrolü atlandı: {e}")
+    segs = [{"section": "giris", "label": "", "caption": "",
+             "narration": f"{YEAR}'de yılı en parlak geçecek burçlar! "
+                          f"Bakalım senin burcun kaçıncı sırada?"}]
+    for i, r in enumerate(rank):
+        n = 12 - i
+        sg = get_sign(r["sign"])
+        segs.append({"section": r["sign"],
+                     "label": f"{n}. {tr_upper(sg['name'])} {sg['symbol']}",
+                     "caption": r.get("caption", ""),
+                     "narration": f"{words[n - 1]} sırada {sg['name']}! "
+                                  f"{r['narration']}"})
+    segs.append({"section": "kapanis", "label": "", "caption": "",
+                 "narration": f"Burcun kaçıncı sırada? Yorumlara yaz! "
+                              f"{start}'tan itibaren her akşam bir burcun "
+                              f"detaylı {YEAR} yorumu burada."})
+    sign = {"name": "Tüm Burçlar", "symbol": "✨",
+            "dates": f"Detaylı yorumlar {start}'ta", "band": f"{YEAR} SIRALAMASI",
+            "head": f"✨ {YEAR} BURÇ SIRALAMASI"}
+    return {"sign_key": GENERAL, "sign": sign,
+            "title": f"{YEAR}'de Yılı En Parlak Geçecek Burçlar ✨ 12'den 1'e",
+            "segments": segs, "caption": data.get("caption", ""),
+            "hashtags": data.get("hashtags", []), "provider": provider}
+
+
 def build_content(sign_key: str) -> dict:
     if sign_key == TEASER:
         return _teaser_content()
+    if sign_key == GENERAL:
+        return _general_content()
     from zodiac import get_sign
     from services.content import unwrap_text  # noqa: F401 (JSON zaten)
     sign = get_sign(sign_key)
@@ -323,8 +384,9 @@ def make_cover(sign: dict, dst: str, frame: str = "") -> str:
         ImageDraw.Draw(mask).ellipse([0, 0, face.size[0], face.size[1]], fill=255)
         img.paste(face, (cx - R + 80, cy - R + 80), mask)
     # Burç adı bandı
-    name = (f"{sign['symbol']} {tr_upper(sign['name'])} BURCU"
-            if sign.get("name") != "Tüm Burçlar" else "HER AKŞAM BİR BURÇ")
+    name = sign.get("band") or (
+        f"{sign['symbol']} {tr_upper(sign['name'])} BURCU"
+        if sign.get("name") != "Tüm Burçlar" else "HER AKŞAM BİR BURÇ")
     fs = 92
     f3 = _font(fs)
     while _tw(d, name, f3) > W - 180 and fs > 56:
@@ -349,9 +411,10 @@ def _overlay_layers(sign: dict, segments: list) -> list:
     """Her bölüm için RGBA katman (üst başlık + alt bölüm kartı)."""
     from services.video import _wrap_lines
     layers = []
-    head = (f"✨ {YEAR} · {tr_upper(sign['name'])} {sign['symbol']}"
-            if sign.get("name") != "Tüm Burçlar"
-            else f"✨ {YEAR} BURÇ YORUMLARI")
+    head = sign.get("head") or (
+        f"✨ {YEAR} · {tr_upper(sign['name'])} {sign['symbol']}"
+        if sign.get("name") != "Tüm Burçlar"
+        else f"✨ {YEAR} BURÇ YORUMLARI")
     for s in segments:
         L = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(L)
@@ -384,6 +447,81 @@ def _overlay_layers(sign: dict, segments: list) -> list:
                     y += 70
         layers.append(np.asarray(L).astype(np.float32) / 255.0)
     return layers
+
+
+def _still_frames(path: str, duration: float):
+    """Astrolog fotoğrafından yavaş yakınlaşan (Ken Burns) kare üretici +
+    süzülen altın ışıltılar."""
+    base = Image.open(path).convert("RGB")
+    bw, bh = base.size
+    s0 = max(W / bw, H / bh)
+    base = base.resize((max(W, round(bw * s0 * 1.15)),
+                        max(H, round(bh * s0 * 1.15))), Image.LANCZOS)
+    BW, BH = base.size
+    arr = np.asarray(base)
+    rnd = random.Random(11)
+    dots = [(rnd.uniform(0, W), rnd.uniform(0, H), rnd.uniform(2, 5),
+             rnd.uniform(0, 6.28), rnd.uniform(15, 45)) for _ in range(45)]
+
+    def frame(t):
+        z = 1.0 + 0.15 * min(1.0, t / max(duration, 1))
+        cw, ch = int(BW / z), int(BH / z)
+        x0 = (BW - cw) // 2
+        y0 = int((BH - ch) * 0.25)       # yüze doğru (üst kısım)
+        crop = arr[y0:y0 + ch, x0:x0 + cw]
+        img = Image.fromarray(crop).resize((W, H), Image.BILINEAR)
+        d = ImageDraw.Draw(img, "RGBA")
+        for x, y, r, ph, sp in dots:
+            yy = (y - sp * t) % H
+            a = int(120 + 120 * math.sin(ph + t * 2.2))
+            d.ellipse([x - r, yy - r, x + r, yy + r], fill=(255, 215, 120, max(0, a)))
+        return np.asarray(img)
+    return frame
+
+
+def render_hybrid(content: dict, intro_clip: str, audio: str, times: list,
+                  out: str) -> str:
+    """Girişte konuşan astrolog (HeyGen), sonrası astrolog fotoğrafı +
+    ses + bölüm kartları. Maliyet yalnızca giriş saniyeleri kadar."""
+    from moviepy.editor import VideoFileClip, VideoClip, AudioFileClip
+    from services.video import _fit_cover
+    src = VideoFileClip(intro_clip) if intro_clip else None
+    aud = AudioFileClip(audio)
+    try:
+        layers = _overlay_layers(content["sign"], content["segments"])
+        total = aud.duration
+        cut = min(src.duration, times[0][1] + 0.3) if src else 0.0
+        still = _still_frames(look_image(), total)
+        fade = 0.4
+
+        def frame(t):
+            if src and t < cut:
+                fr = _fit_cover(src.get_frame(min(t, src.duration - 0.05)))
+            else:
+                fr = still(t - cut)
+                if src and t < cut + fade:
+                    a = (t - cut) / fade
+                    pv = _fit_cover(src.get_frame(max(0, cut - 0.06)))
+                    fr = (pv * (1 - a) + fr * a).astype(np.uint8)
+            fr = fr.astype(np.float32)
+            idx = 0
+            for i, (a, b) in enumerate(times):
+                if t >= a:
+                    idx = i
+            L = layers[min(idx, len(layers) - 1)]
+            rgb, al = L[..., :3] * 255.0, L[..., 3:4]
+            return (fr * (1 - al) + rgb * al).astype(np.uint8)
+
+        clip = VideoClip(frame, duration=total).set_audio(aud)
+        clip.write_videofile(out, fps=30, codec="libx264", audio_codec="aac",
+                             logger=None, threads=4, preset="veryfast",
+                             ffmpeg_params=["-crf", "24", "-pix_fmt", "yuv420p",
+                                            "-movflags", "+faststart"])
+    finally:
+        if src:
+            src.close()
+        aud.close()
+    return out
 
 
 def render(content: dict, clip_path: str, times: list, out: str) -> str:
@@ -425,9 +563,24 @@ def produce(sign_key: str) -> dict:
     prefix = str(OUTPUT_DIR / f"yearly_{sign_key}_{stamp}")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     audio, times = make_audio(content["segments"], prefix)
-    clip = make_presenter_clip(audio, content["title"], f"{prefix}_presenter.mp4")
     out = f"{prefix}.mp4"
-    render(content, clip, times, out)
+    if os.environ.get("YEARLY_MODE", "hybrid") == "full":
+        clip = make_presenter_clip(audio, content["title"],
+                                   f"{prefix}_presenter.mp4")
+        render(content, clip, times, out)
+    else:
+        # Yalnızca giriş cümlesi konuşan astrolog (HeyGen maliyeti düşük)
+        intro_audio = f"{prefix}_intro.mp3"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", audio, "-t",
+                        f"{times[0][1] + 0.3:.2f}", intro_audio],
+                       check=True, timeout=60)
+        clip = make_presenter_clip(intro_audio, content["title"],
+                                   f"{prefix}_presenter.mp4")
+        render_hybrid(content, clip, audio, times, out)
+        try:
+            os.remove(intro_audio)
+        except OSError:
+            pass
     cover = make_cover(content["sign"], f"{prefix}_cover.jpg")
     try:
         from services.ig_reels import prepend_cover
