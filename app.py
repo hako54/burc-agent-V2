@@ -1030,7 +1030,7 @@ def yearly_preview():
     sign='tanitim' tanıtım videosu."""
     from services import yearly
     sign = (request.get_json(silent=True) or {}).get("sign", "")
-    if sign not in yearly.ORDER + [yearly.TEASER]:
+    if sign not in yearly.ORDER + [yearly.TEASER, yearly.GENERAL]:
         return jsonify({"error": "Geçersiz burç"}), 400
 
     def run():
