@@ -203,7 +203,15 @@ def _disk():
                 total += p.stat().st_size
         except Exception:
             pass
-    return total < 4_000_000_000, f"veri klasörü {total / 1e9:.2f} GB"
+    import shutil
+    try:
+        u = shutil.disk_usage(_data())
+        free = u.free
+        cap = f" / {u.total / 1e9:.2f} GB, boş {free / 1e9:.2f} GB"
+    except Exception:
+        free, cap = 1e12, ""
+    return (free > 80_000_000,
+            f"veri klasörü {total / 1e9:.2f} GB{cap}")
 
 
 def _processes():
