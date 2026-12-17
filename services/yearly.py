@@ -32,7 +32,7 @@ YEAR = int(os.environ.get("YEARLY_YEAR", "2027"))
 OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", "output"))
 ORDER = ["koc", "boga", "ikizler", "yengec", "aslan", "basak",
          "terazi", "akrep", "yay", "oglak", "kova", "balik"]
-DEFAULT_LOOK = "f673fda1806b26a942e2fb0f2654276a"   # balo salonu, boydan pullu kırmızı elbise
+DEFAULT_LOOK = "8a2c4e17ba11e86abe51b7b39998dffe"   # yılbaşı masası, belden yukarı
 W, H = 1080, 1920
 RED, DARK, GOLD = (122, 14, 22), (40, 4, 10), (236, 196, 92)
 
@@ -50,7 +50,7 @@ def look_id() -> str:
 def look_image() -> str:
     """Kapak için astrolog görseli (presenter_looks adayı)."""
     p = Path(os.environ.get("DATA_DIR", "data")) / "presenter_looks" / \
-        os.environ.get("YEARLY_LOOK_IMAGE", "edit3.png")
+        os.environ.get("YEARLY_LOOK_IMAGE", "masa13.png")
     return str(p) if p.exists() else ""
 
 
@@ -355,9 +355,11 @@ def _cutout(path: str) -> Image.Image:
     im = Image.open(path).convert("RGB")
     w, h = im.size
     # Boydan kadraj: yüz ve omuzlar dar bir kareye alınır
-    side = int(min(w * 0.55, h * 0.55))
-    top = int(h * 0.05)
-    cx = int(w * 0.55)          # astrolog kadrajda hafif sağda
+    # Kırpma oranları görünüme göre ayarlanabilir (masa görünümü: yüz
+    # görselin üst-orta kısmında)
+    side = int(min(w, h) * float(os.environ.get("YEARLY_CUT_SIDE", "0.6")))
+    top = int(h * float(os.environ.get("YEARLY_CUT_TOP", "0.13")))
+    cx = int(w * float(os.environ.get("YEARLY_CUT_CX", "0.5")))
     cx = max(side // 2, min(w - side // 2, cx))
     im = im.crop((cx - side // 2, top, cx + side // 2, top + side))
     return im
@@ -479,6 +481,62 @@ def _still_frames(path: str, duration: float):
     return frame
 
 
+IDLE_MOTION = ("She sits at the table listening warmly with a gentle smile, "
+               "mouth closed, not speaking. Natural breathing, blinking, "
+               "small relaxed head nods and tilts, slight hand movements on "
+               "the table, as if enjoying the conversation.")
+
+
+def idle_clip() -> str:
+    """Konuşmayan, doğal hareket eden astrolog klibi (sessiz ses ile).
+    Görünüm başına bir kez üretilir, tüm videolarda döngüyle kullanılır."""
+    import requests
+    from services import presenter, heygen
+    d = _data_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    dst = d / f"idle_{look_id()}.mp4"
+    if dst.exists() and dst.stat().st_size > 10_000:
+        return str(dst)
+    secs = int(os.environ.get("YEARLY_IDLE_SECONDS", "12"))
+    silent = str(OUTPUT_DIR / "yearly_idle_silence.mp3")
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                    "anullsrc=r=44100:cl=mono", "-t", str(secs), "-q:a", "4",
+                    silent], check=True, timeout=60)
+    asset = presenter._upload_audio(silent)
+    payload = {"type": "avatar", "avatar_id": look_id(),
+               "audio_asset_id": asset, "title": "2027 idle",
+               "resolution": "1080p", "aspect_ratio": "9:16",
+               "motion_prompt": IDLE_MOTION}
+    r = requests.post(f"{heygen.API_BASE}/v3/videos", headers=heygen._headers(),
+                      json=payload, timeout=60)
+    if r.status_code not in (200, 201, 202):
+        raise RuntimeError(f"Bekleme klibi HTTP {r.status_code}: {r.text[:300]}")
+    data = r.json()
+    dd = data.get("data") or data
+    vid = dd.get("video_id") or dd.get("id")
+    tmp = str(OUTPUT_DIR / f"idle_{look_id()}.mp4")
+    presenter.fetch_clip(vid, tmp)
+    import shutil
+    shutil.copyfile(tmp, dst)
+    log.info(f"🎄 Bekleme klibi hazır: {dst}")
+    return str(dst)
+
+
+def _idle_frames(path: str):
+    """Bekleme klibinden ileri-geri (ping-pong) döngülü kare üretici."""
+    from moviepy.editor import VideoFileClip
+    from services.video import _fit_cover
+    src = VideoFileClip(path, audio=False)
+    dur = max(0.5, src.duration - 0.1)
+
+    def frame(t):
+        k = t % (2 * dur)
+        tt = k if k < dur else 2 * dur - k
+        return _fit_cover(src.get_frame(tt))
+    return frame, src
+
+
 def render_hybrid(content: dict, intro_clip: str, audio: str, times: list,
                   out: str) -> str:
     """Girişte konuşan astrolog (HeyGen), sonrası astrolog fotoğrafı +
@@ -487,11 +545,16 @@ def render_hybrid(content: dict, intro_clip: str, audio: str, times: list,
     from services.video import _fit_cover
     src = VideoFileClip(intro_clip) if intro_clip else None
     aud = AudioFileClip(audio)
+    idle_src = None
     try:
         layers = _overlay_layers(content["sign"], content["segments"])
         total = aud.duration
         cut = min(src.duration, times[0][1] + 0.3) if src else 0.0
-        still = _still_frames(look_image(), total)
+        try:
+            still, idle_src = _idle_frames(idle_clip())
+        except Exception as e:
+            log.warning(f"Bekleme klibi yok, fotoğraf kullanılıyor: {e}")
+            still = _still_frames(look_image(), total)
         fade = 0.4
 
         def frame(t):
@@ -520,6 +583,8 @@ def render_hybrid(content: dict, intro_clip: str, audio: str, times: list,
     finally:
         if src:
             src.close()
+        if idle_src:
+            idle_src.close()
         aud.close()
     return out
 

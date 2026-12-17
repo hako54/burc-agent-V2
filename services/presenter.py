@@ -81,7 +81,24 @@ def _flag(name: str, default: bool = True) -> bool:
     return val not in ("0", "false", "off", "no", "hayir", "hayır")
 
 
+def season_active() -> bool:
+    """Sezon görünümü (örn. yılbaşı masası) PRESENTER_SEASON_UNTIL tarihine
+    kadar (dahil) günlük videolarda varsayılan sunucunun yerine geçer."""
+    look = os.environ.get("PRESENTER_SEASON_AVATAR", "").strip()
+    until = os.environ.get("PRESENTER_SEASON_UNTIL", "").strip()
+    if not look or not until:
+        return False
+    try:
+        from services.tr_locale import now_local
+        today = now_local().strftime("%Y-%m-%d")
+    except Exception:
+        today = date.today().isoformat()
+    return today <= until
+
+
 def avatar_id() -> str:
+    if season_active():
+        return os.environ.get("PRESENTER_SEASON_AVATAR", "").strip()
     return os.environ.get("HEYGEN_PRESENTER_AVATAR_ID", "").strip()
 
 
