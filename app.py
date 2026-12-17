@@ -1294,6 +1294,48 @@ def presenter_look_gemini(name):
         return jsonify({"error": str(e)[:400]}), 400
 
 
+@app.route("/api/admin/disk")
+def admin_disk():
+    """Kalıcı diskin doluluğu: klasör boyutları ve en büyük dosyalar."""
+    import shutil
+    root = Path(os.environ.get("DATA_DIR", "data"))
+    dirs, files = {}, []
+    for p in root.rglob("*"):
+        try:
+            if p.is_file():
+                sz = p.stat().st_size
+                top = p.relative_to(root).parts[0]
+                dirs[top] = dirs.get(top, 0) + sz
+                files.append((sz, str(p.relative_to(root))))
+        except OSError:
+            pass
+    files.sort(reverse=True)
+    u = shutil.disk_usage(root)
+    return jsonify({"total_gb": round(u.total / 1e9, 2),
+                    "used_gb": round(u.used / 1e9, 2),
+                    "free_gb": round(u.free / 1e9, 2),
+                    "dirs_mb": {k: round(v / 1e6, 1) for k, v in
+                                sorted(dirs.items(), key=lambda x: -x[1])},
+                    "largest": [{"mb": round(a / 1e6, 1), "path": b}
+                                for a, b in files[:40]]})
+
+
+@app.route("/api/presenter/looks/cleanup", methods=["POST"])
+def presenter_looks_cleanup():
+    """POST {keep:[dosya]}: görünüm adayı görsellerini siler (keep hariç)."""
+    from services import presenter_looks as pl
+    keep = set((request.get_json(silent=True) or {}).get("keep") or [])
+    freed, removed = 0, []
+    for p in pl._dir().glob("*"):
+        if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg",
+                                                 ".webp") and p.name not in keep:
+            freed += p.stat().st_size
+            p.unlink(missing_ok=True)
+            removed.append(p.name)
+    return jsonify({"removed": len(removed), "freed_mb": round(freed / 1e6, 1),
+                    "kept": sorted(keep)})
+
+
 @app.route("/api/presenter/looks/file/<name>")
 def presenter_look_file(name):
     from services import presenter_looks as pl
