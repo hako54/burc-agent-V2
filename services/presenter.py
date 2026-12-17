@@ -37,6 +37,7 @@ import time
 import shutil
 import hashlib
 import logging
+import subprocess
 import threading
 from datetime import date
 from pathlib import Path
@@ -204,10 +205,59 @@ def cached_clip(key: str):
     path = _cache_dir() / f"{key}.mp4"
     try:
         if path.stat().st_size > 10_000:
+            try:
+                os.utime(path, None)   # son kullanım (önbellek temizliği için)
+            except OSError:
+                pass
             return str(path)
     except OSError:
         pass
     return None
+
+
+def compress_cache() -> dict:
+    """Önbellekteki büyük (sıkıştırılmamış) klipleri yerinde sıkıştırır."""
+    d = _cache_dir()
+    before = after = n = 0
+    for p in list(d.glob("*.mp4")):
+        sz = p.stat().st_size
+        if p.name.startswith(".") or sz < 5_000_000:
+            continue
+        tmp = d / f".{p.stem}.cmp.mp4"
+        try:
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(p),
+                            "-c:v", "libx264", "-preset", "veryfast",
+                            "-crf", "26", "-c:a", "aac", "-b:a", "128k",
+                            "-movflags", "+faststart", str(tmp)],
+                           check=True, timeout=300)
+            if tmp.stat().st_size < sz:
+                st = p.stat()
+                os.replace(tmp, p)
+                os.utime(p, (st.st_atime, st.st_mtime))
+                before += sz
+                after += p.stat().st_size
+                n += 1
+            else:
+                tmp.unlink(missing_ok=True)
+        except Exception as e:
+            tmp.unlink(missing_ok=True)
+            log.warning(f"Klip sıkıştırılamadı ({p.name}): {e}")
+    return {"compressed": n, "before_mb": round(before / 1e6, 1),
+            "after_mb": round(after / 1e6, 1)}
+
+
+def _prune_cache(d: Path) -> None:
+    """Önbellek PRESENTER_CACHE_MB'ı (varsayılan 150) aşarsa en uzun süredir
+    kullanılmayan klipler silinir."""
+    limit = float(os.environ.get("PRESENTER_CACHE_MB", "150")) * 1e6
+    files = sorted((p for p in d.glob("*.mp4") if not p.name.startswith(".")),
+                   key=lambda p: p.stat().st_atime)
+    total = sum(p.stat().st_size for p in files)
+    while files and total > limit:
+        p = files.pop(0)
+        total -= p.stat().st_size
+        p.unlink(missing_ok=True)
+        log.info(f"🧹 Eski sunucu klibi silindi: {p.name}")
 
 
 def save_clip(key: str, src_path: str) -> None:
@@ -216,10 +266,21 @@ def save_clip(key: str, src_path: str) -> None:
     try:
         d = _cache_dir()
         d.mkdir(parents=True, exist_ok=True)
-        tmp = d / f".{key}.tmp"
-        shutil.copyfile(src_path, tmp)
+        tmp = d / f".{key}.tmp.mp4"
+        # Disk küçük (≈0,5 GB): klip sıkıştırılarak saklanır (14 MB → ~2 MB)
+        try:
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src_path,
+                            "-c:v", "libx264", "-preset", "veryfast",
+                            "-crf", "26", "-c:a", "aac", "-b:a", "128k",
+                            "-movflags", "+faststart", str(tmp)],
+                           check=True, timeout=180)
+        except Exception as e:
+            log.warning(f"Klip sıkıştırılamadı, olduğu gibi saklanıyor: {e}")
+            shutil.copyfile(src_path, tmp)
         os.replace(tmp, d / f"{key}.mp4")
-        log.info(f"🎭 Sunucu klibi önbelleğe alındı: {key}")
+        log.info(f"🎭 Sunucu klibi önbelleğe alındı: {key} "
+                 f"({(d / f'{key}.mp4').stat().st_size / 1e6:.1f} MB)")
+        _prune_cache(d)
     except Exception as e:
         log.warning(f"Sunucu klibi önbelleğe alınamadı: {e}")
 

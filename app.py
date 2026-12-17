@@ -1320,6 +1320,12 @@ def admin_disk():
                                 for a, b in files[:40]]})
 
 
+@app.route("/api/presenter/cache/compress", methods=["POST"])
+def presenter_cache_compress():
+    from services import presenter
+    return jsonify(presenter.compress_cache())
+
+
 @app.route("/api/presenter/looks/cleanup", methods=["POST"])
 def presenter_looks_cleanup():
     """POST {keep:[dosya]}: görünüm adayı görsellerini siler (keep hariç)."""
