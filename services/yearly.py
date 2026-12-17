@@ -136,17 +136,28 @@ def _general_content() -> dict:
 burcu "yılı en parlak geçecek burçlar" sıralamasına koy (12. sıradan 1.
 sıraya). Her burç için kameraya konuşur gibi EN FAZLA 9 kelimelik tek,
 pozitif cümle yaz (sonlarda olanlar bile umutlu olsun: "yavaş başlar ama
-güçlü biter" gibi; korkutma yok, kesin vaat yok). Gezegenleri genel ifadeyle
+güçlü biter" gibi; korkutma yok, kesin vaat yok; "sevgilim", "canım" gibi
+hitaplar kullanma). Her burç listede TAM BİR KEZ geçsin. Gezegenleri genel ifadeyle
 kullan, tarih uydurma. Burç anahtarları: {json.dumps(names, ensure_ascii=False)}
 TÜRKÇE İMLA doğru olsun. Sayıları yazıyla yaz.
 Sadece JSON:
 {{"ranking": [{{"sign": "anahtar", "caption": "en fazla 5 kelime", "narration": "..."}}, ... 12 öğe, ilk öğe 12. sıra, son öğe 1. sıra],
  "caption": "2-3 cümlelik açıklama, sonunda 'Burcun kaçıncı sırada? Yorumlara yaz!'",
  "hashtags": ["#{YEAR}burcyorumlari", "... toplam 12-16 etiket"]}}"""
-    raw, provider = call_llm_with_fallback(prompt, max_tokens=1800)
-    data = parse_llm_json(raw)
-    rank = [r for r in data.get("ranking", []) if r.get("sign") in names]
-    if sorted(r["sign"] for r in rank) != sorted(ORDER):
+    rank, data, provider = [], {}, ""
+    for attempt in range(4):
+        try:
+            raw, provider = call_llm_with_fallback(prompt, max_tokens=2000)
+            data = parse_llm_json(raw)
+        except Exception as e:
+            log.warning(f"Sıralama metni okunamadı ({attempt + 1}): {e}")
+            continue
+        rank = [r for r in data.get("ranking", []) if r.get("sign") in names]
+        if sorted(r["sign"] for r in rank) == sorted(ORDER):
+            break
+        log.warning(f"Sıralama eksik/tekrarlı geldi ({attempt + 1}), "
+                    f"yeniden deneniyor")
+    else:
         raise RuntimeError("Sıralama 12 burcu tam içermiyor")
     words = ["Birinci", "İkinci", "Üçüncü", "Dördüncü", "Beşinci", "Altıncı",
              "Yedinci", "Sekizinci", "Dokuzuncu", "Onuncu", "On birinci",
