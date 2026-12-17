@@ -103,8 +103,8 @@ def range_required(klasman: str) -> list:
     return keys
 
 
-ALL_DURUM = ["Çok İyi", "İyi", "Orta", "Kötü", "Çok Kötü",
-             "Minimum Mağaza Kısıtına Takıldı"]
+# Etiket sırası: kartlar, tablo, filtreler ve özet bu sırayla gösterilir
+ALL_DURUM = ["Çok İyi", "İyi", "Orta", "Minimum Mağaza Kısıtına Takıldı", "Kötü", "Çok Kötü"]
 
 DEFAULT_SETTINGS = {
     # Tüm durumlar alınır; rapor içinden filtrelenir
@@ -685,7 +685,8 @@ class _Report:
         Döner: pages = [[(tip, veri, y), ...], ...], toc = [(grup, alt, sayfa)]"""
         def sort_key(it):
             return (tuple(it[k] for k in self.group_keys),
-                    -(it["stok"] or 0))  # grup içinde stok adedi büyükten küçüğe
+                    DURUM_ORDER.get(it["durum"], 99),   # grup içinde önce durum etiketi
+                    -(it["stok"] or 0))                 # sonra stok adedi büyükten küçüğe
         items = sorted(self.items, key=sort_key)
 
         top = PAGE_H - MARGIN - HEADER_H
@@ -1276,7 +1277,8 @@ function render() {
   if (VIEW === 'tablo') { renderTable(shown); return; }
   const items = shown.sort((a, b) =>
     keys.map(k => a[k].localeCompare(b[k], 'tr')).find(x => x) ||
-    (b.stok || 0) - (a.stok || 0));  // grup içinde stok adedi büyükten küçüğe
+    (DURUM_ORDER[a.durum] ?? 99) - (DURUM_ORDER[b.durum] ?? 99) ||  // grup içinde önce durum etiketi
+    (b.stok || 0) - (a.stok || 0));  // sonra stok adedi büyükten küçüğe
   let html = '', main = null, sub = null, buf = [];
   const flush = () => {
     if (!buf.length) return;
@@ -1353,7 +1355,7 @@ const TCOLS = [
   ['stok', 'Gün Sonu Reyon Stok Ort.', 1, 0], ['satis', 'Satış Adet', 1, 0], ['devir', 'Devir Hızı', 1, 2],
   ['indirim', 'İndirim Oranı', 1, 1], ['kumas', 'Kumaş'], ['bitim', 'Bitim İşlemi'], ['paca', 'Paça Detayı'], ['yaka', 'Yaka Tipi'],
 ];
-let TSORT = null;          // {k, dir}; null = Merch Alt Grup › Klasman › stok (kartlarla aynı sıra)
+let TSORT = null;          // {k, dir}; null = Merch Alt Grup › Klasman › Durum › stok (kartlarla aynı sıra)
 let TLIMIT = 500;          // çok satırda ilk 500, gerisi "Tümünü göster"
 let TROWS = [];
 const tcols = () => TCOLS.filter(([k]) => !HIDDEN.has(k) && (HAS_RANGE || !RANGE_KEYS.includes(k)));
@@ -1370,10 +1372,12 @@ function renderTable(shown) {
     ? (a, b) => {
         const c = TCOLS.find(x => x[0] === TSORT.k), x = a[TSORT.k], y = b[TSORT.k];
         if (c[2]) return ((x ?? -Infinity) - (y ?? -Infinity)) * TSORT.dir;
+        if (TSORT.k === 'durum') return ((DURUM_ORDER[x] ?? 99) - (DURUM_ORDER[y] ?? 99)) * TSORT.dir;
         return String(x || '').localeCompare(String(y || ''), 'tr') * TSORT.dir;
       }
     : (a, b) => a.merch_alt_grup.localeCompare(b.merch_alt_grup, 'tr') ||
-                a.klasman.localeCompare(b.klasman, 'tr') || (b.stok || 0) - (a.stok || 0));
+                a.klasman.localeCompare(b.klasman, 'tr') ||
+                (DURUM_ORDER[a.durum] ?? 99) - (DURUM_ORDER[b.durum] ?? 99) || (b.stok || 0) - (a.stok || 0));
   const rows = TROWS.slice(0, TLIMIT);
   const img = !HIDDEN.has('resim');
   const head = (img ? '<th></th>' : '') + cols.map(([k, l, n]) =>
