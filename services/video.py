@@ -898,7 +898,10 @@ def _start_presenter(content: dict, tmp_prefix: str, intro_tts_path: str,
             continue
         kind = presenter.library_kind(part, content)
         lib = presenter.library_clip(kind) if kind else None
-        if lib and (presenter.prefer_library() or presenter.blocked()):
+        # Sezon görünümünde kütüphanedeki (eski görünümlü) klipler yerine
+        # yeni görünümle üretilip önbelleğe alınır; kütüphane yedek kalır
+        if lib and (presenter.blocked() or (presenter.prefer_library()
+                                            and not presenter.season_active())):
             jobs[f"{part}_cached"] = lib
             log.info(f"🎭 Sunucu {label} kütüphaneden "
                      f"({os.path.basename(lib)})")
