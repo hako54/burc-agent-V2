@@ -498,6 +498,34 @@ IDLE_MOTION = ("She sits at the table listening warmly with a gentle smile, "
                "the table, as if enjoying the conversation.")
 
 
+def _video_ok(path: str) -> bool:
+    """Dosya baştan sona çözülebiliyor mu (yarım kalmış kopyaları yakalar)."""
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "null",
+                            "-"], capture_output=True, text=True, timeout=180)
+        return r.returncode == 0 and not r.stderr.strip() \
+            and _duration(path) > 1.0
+    except Exception:
+        return False
+
+
+def _pingpong(src: str, dst: str) -> str:
+    """Kesintisiz döngü: klibin son saniyesi başına yumuşakça karıştırılır
+    (bellek dostu; ters çevirme yok)."""
+    d = _duration(src)
+    if d < 3:
+        raise RuntimeError("klip çok kısa")
+    f = 1.0
+    flt = (f"[0:v]split[x][y];[x]trim=start={d - f:.3f},setpts=PTS-STARTPTS[t];"
+           f"[y]trim=end={d - f:.3f},setpts=PTS-STARTPTS[b];"
+           f"[t][b]xfade=transition=fade:duration={f}:offset=0[v]")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src, "-filter_complex",
+                    flt, "-map", "[v]", "-an", "-c:v", "libx264", "-preset",
+                    "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", dst],
+                   check=True, timeout=600)
+    return dst
+
+
 def idle_clip() -> str:
     """Konuşmayan, doğal hareket eden astrolog klibi (sessiz ses ile).
     Görünüm başına bir kez üretilir, tüm videolarda döngüyle kullanılır."""
@@ -507,10 +535,7 @@ def idle_clip() -> str:
     d.mkdir(parents=True, exist_ok=True)
     dst = d / f"idle_{look_id()}.mp4"
     if dst.exists() and dst.stat().st_size > 10_000:
-        try:
-            ok = _duration(str(dst)) > 1.0
-        except Exception:
-            ok = False
+        ok = _video_ok(str(dst))
         if ok:
             return str(dst)
         log.warning("Bekleme klibi bozuk, yeniden üretiliyor")
@@ -535,14 +560,24 @@ def idle_clip() -> str:
     vid = dd.get("video_id") or dd.get("id")
     tmp = str(OUTPUT_DIR / f"idle_{look_id()}.mp4")
     presenter.fetch_clip(vid, tmp)
+    pp = tmp.replace(".mp4", "_pp.mp4")
+    try:
+        _pingpong(tmp, pp)
+    except Exception as e:
+        log.warning(f"İleri-geri birleştirme yapılamadı: {e}")
+        pp = tmp
     import shutil
-    shutil.copyfile(tmp, dst)
+    shutil.copyfile(pp, str(dst) + ".part")
+    os.replace(str(dst) + ".part", dst)
+    if not _video_ok(str(dst)):
+        dst.unlink(missing_ok=True)
+        raise RuntimeError("Bekleme klibi kaydedilemedi (disk?)")
     log.info(f"🎄 Bekleme klibi hazır: {dst}")
     return str(dst)
 
 
 def _idle_frames(path: str):
-    """Bekleme klibinden ileri-geri (ping-pong) döngülü kare üretici."""
+    """Bekleme klibinden (ileri+geri birleştirilmiş) döngülü kare üretici."""
     from moviepy.editor import VideoFileClip
     from services.video import _fit_cover
     src = VideoFileClip(path, audio=False)
@@ -550,9 +585,7 @@ def _idle_frames(path: str):
     dur = max(0.5, src.duration - 0.1)
 
     def frame(t):
-        k = t % (2 * dur)
-        tt = k if k < dur else 2 * dur - k
-        return _fit_cover(src.get_frame(tt))
+        return _fit_cover(src.get_frame(t % dur))
     return frame, src
 
 
