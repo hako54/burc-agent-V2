@@ -507,7 +507,14 @@ def idle_clip() -> str:
     d.mkdir(parents=True, exist_ok=True)
     dst = d / f"idle_{look_id()}.mp4"
     if dst.exists() and dst.stat().st_size > 10_000:
-        return str(dst)
+        try:
+            ok = _duration(str(dst)) > 1.0
+        except Exception:
+            ok = False
+        if ok:
+            return str(dst)
+        log.warning("Bekleme klibi bozuk, yeniden üretiliyor")
+        dst.unlink(missing_ok=True)
     secs = int(os.environ.get("YEARLY_IDLE_SECONDS", "12"))
     silent = str(OUTPUT_DIR / "yearly_idle_silence.mp3")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -539,6 +546,7 @@ def _idle_frames(path: str):
     from moviepy.editor import VideoFileClip
     from services.video import _fit_cover
     src = VideoFileClip(path, audio=False)
+    src.get_frame(0)            # bozuksa burada hata verir (yedek: fotoğraf)
     dur = max(0.5, src.duration - 0.1)
 
     def frame(t):
