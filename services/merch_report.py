@@ -1066,6 +1066,10 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   .kv b { color:var(--text); }
   .noimg .img { display:none; }
   .kv.miss b { color:var(--accent); }
+  .qbox { display:flex; align-items:center; gap:6px; }
+  .qbox input { font:inherit; font-size:13px; padding:5px 10px; border:1px solid var(--line); border-radius:6px; width:230px; }
+  .qbox input:focus { outline:2px solid var(--brand); outline-offset:-1px; }
+  #qn { font-size:12px; color:var(--muted); white-space:nowrap; }
   .minq { font-size:12px; display:flex; gap:4px; align-items:center; white-space:nowrap; }
   .minq select, .minq input[type=number] { font:inherit; padding:1px 4px; border:1px solid var(--line); border-radius:5px; }
   .minq input[type=number] { width:64px; }
@@ -1137,6 +1141,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 <div class="bar" id="bar">
   <b>Filtre:</b>
   <span id="filters" class="chk"></span>
+  <span class="qbox"><input type="search" id="q" placeholder="Model adı / option kod ara…" autocomplete="off"><span id="qn"></span></span>
   <label class="minq"><input type="checkbox" id="minOn"><select id="minF"><option value="stok">Stok Ort.</option>
     <option value="satis">Satış Adet</option></select> <input type="number" id="minV" min="0" step="50"> altını gösterme</label>
   <button onclick="window.print()">PDF olarak kaydet / Yazdır</button>
@@ -1181,6 +1186,10 @@ const INDIRIM_ESIK = 0.2;
 // Adet eşiği: seçili alanı (stok / satış) eşiğin altında olanlar gizlenir
 const MINQ = Object.assign({on: false, alan: 'stok', deger: 400}, DEFAULT_ON._min || {});
 const passMin = i => !MINQ.on || (i[MINQ.alan] || 0) >= MINQ.deger;
+// Metin arama: model adı, option kod ve renk içinde; boşlukla ayrılan her kelime geçmeli (Türkçe harf duyarsız)
+let QTOK = [];
+const passQ = i => !QTOK.length || (i._q || (i._q = fold(`${i.urun_ad || ''} ${i.option_kod || ''} ${(i.option_kod || '').replace(/[^0-9a-z]/gi, '')} ${i.renk || ''}`)),
+  QTOK.every(t => i._q.includes(t)));
 const OFF = {};
 const normV = v => String(v ?? '').trim().toLocaleLowerCase('tr');
 // Arama: Türkçe harf/aksan duyarsız ("hirka" → "HIRKA")
@@ -1271,7 +1280,8 @@ function render() {
   document.body.classList.toggle('noimg', HIDDEN.has('resim'));
   document.getElementById('warn').style.display = HIDDEN.has('uyari') ? 'none' : '';
   const keys = ['merch_alt_grup', 'klasman'].filter(k => !HIDDEN.has(k));
-  const shown = DATA.filter(i => passMin(i) && Object.keys(FILTERS).every(k => !OFF[k].has(i[k] || '-')));
+  const shown = DATA.filter(i => passMin(i) && passQ(i) && Object.keys(FILTERS).every(k => !OFF[k].has(i[k] || '-')));
+  document.getElementById('qn').textContent = QTOK.length ? `${shown.length} sonuç` : '';
   renderStats(shown);
   renderWarn(shown);
   if (VIEW === 'tablo') { renderTable(shown); return; }
@@ -1334,7 +1344,7 @@ function summaryTable(base, key, title, extra) {
     rows.map(([g, r]) => line(g, r)).join('') + line('Toplam', tot, 'tot') + '</tbody></table></div>';
 }
 function renderSummary() {
-  const base = DATA.filter(i => i.durum !== OZET_HARIC && passMin(i) &&
+  const base = DATA.filter(i => i.durum !== OZET_HARIC && passMin(i) && passQ(i) &&
     Object.keys(FILTERS).every(k => k === 'durum' || !OFF[k].has(i[k] || '-')));
   const good = base.filter(i => i.durum === 'Çok İyi' || i.durum === 'İyi').length;
   document.getElementById('ozet').innerHTML =
@@ -1498,6 +1508,11 @@ document.querySelectorAll('.ddl').forEach(b => refreshList(b.id.slice(4)));
   on.checked = MINQ.on; f.value = MINQ.alan; v.value = MINQ.deger;
   const upd = () => { MINQ.on = on.checked; MINQ.alan = f.value; MINQ.deger = +v.value || 0; render(); };
   on.onchange = f.onchange = upd; v.oninput = upd;
+  let qt = null;
+  document.getElementById('q').addEventListener('input', e => {
+    clearTimeout(qt);
+    qt = setTimeout(() => { QTOK = fold(e.target.value).split(/\s+/).filter(Boolean); render(); }, 150);
+  });
 })();
 // Uyarı listesi sadece filtrede görünen opsiyonları kapsar; ilk 10 satır, gerisi "Tümünü göster"
 let warnAll = false;
