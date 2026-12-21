@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root { --brand:#002f6c; --accent:#e30613; --text:#1d2433; --muted:#6b7385; --line:#d9dee8; --soft:#f3f5f9; --ok:#0f7b3f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  [hidden] { display:none !important; }
+  body { font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--text); background:#fff; }
+  header { background:var(--brand); color:#fff; padding:14px 20px; border-bottom:3px solid var(--accent); }
+  header h1 { font-size:20px; } header p { font-size:12px; color:#cfd8ea; margin-top:2px; }
+  .bar { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:10px 20px;
+         display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  .bar b.l { font-size:12px; color:var(--muted); font-weight:600; }
+  .bar button.pr { margin-left:auto; background:var(--brand); color:#fff; border:0; border-radius:6px; padding:8px 14px; font-weight:600; cursor:pointer; }
+  .dd { position:relative; font-size:12px; }
+  .dd summary { cursor:pointer; padding:3px 9px; border:1px solid var(--line); border-radius:6px; list-style:none; white-space:nowrap; }
+  .dd summary::-webkit-details-marker { display:none; }
+  .dd summary.f { border-color:var(--brand); color:var(--brand); font-weight:600; }
+  .dd .ddl { position:absolute; z-index:10; background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.12);
+             padding:8px 10px; max-height:340px; overflow:auto; min-width:260px; display:flex; flex-direction:column; gap:3px; }
+  .dd .dds { padding:5px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; margin-bottom:4px; }
+  .dd label { display:flex; gap:5px; align-items:center; cursor:pointer; }
+  .dd label[hidden] { display:none; } .dd label .n { margin-left:auto; color:var(--muted); font-size:11px; padding-left:8px; }
+  .ctl { display:flex; align-items:center; gap:5px; font-size:12px; white-space:nowrap; }
+  .ctl select, .ctl input { font:inherit; font-size:12px; padding:3px 6px; border:1px solid var(--line); border-radius:6px; }
+  .ctl input[type=number] { width:70px; } #q { width:210px; padding:5px 10px; font-size:13px; }
+  #qn { font-size:12px; color:var(--muted); }
+  .tabs { display:flex; gap:6px; padding:12px 20px 0; }
+  .tabs button { background:#fff; color:var(--brand); border:1px solid var(--line); border-radius:7px 7px 0 0; padding:7px 18px; font-weight:600; cursor:pointer; font-size:13px; }
+  .tabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .stats { display:flex; flex-wrap:wrap; gap:10px; padding:14px 20px 4px; }
+  .stat { background:var(--soft); border-left:4px solid var(--brand); border-radius:6px; padding:8px 14px; min-width:120px; }
+  .stat b { font-size:19px; display:block; } .stat span { font-size:11px; color:var(--muted); }
+  main { padding:8px 20px 30px; }
+  h2 { font-size:16px; color:#fff; background:var(--brand); padding:8px 12px; border-radius:6px; margin:20px 0 8px; }
+  h3 { font-size:13px; color:var(--brand); background:var(--soft); border-left:4px solid var(--accent); padding:7px 10px; border-radius:4px; margin:14px 0 8px;
+       display:flex; justify-content:space-between; }
+  h3 small { color:var(--muted); font-weight:400; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:10px; }
+  .wkw { overflow-x:auto; }
+  .card { border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; break-inside:avoid; content-visibility:auto; contain-intrinsic-size:auto 460px; }
+  .top { display:flex; gap:8px; padding:8px; }
+  .img { position:relative; width:84px; flex:none; aspect-ratio:3/4; background:var(--soft); display:block; border-radius:4px; overflow:hidden; }
+  .img img { width:100%; height:100%; object-fit:contain; display:block; } .img.err img { visibility:hidden; }
+  .info { min-width:0; flex:1; font-size:12px; }
+  .code { font-weight:700; color:var(--brand); text-decoration:none; font-size:13px; }
+  .name { font-size:12px; } .mut { color:var(--muted); font-size:11px; }
+  .kv { display:flex; justify-content:space-between; gap:6px; font-size:11px; color:var(--muted); } .kv b { color:var(--text); }
+  .kv.miss b { color:var(--accent); }
+  .tr { display:inline-block; font-size:11px; font-weight:700; border-radius:10px; padding:1px 8px; color:#fff; margin-top:3px; }
+  .tr.up { background:var(--ok); } .tr.down { background:var(--accent); } .tr.eq { background:#7a7f8c; } .tr.new { background:#2f6fd0; } .tr.gone { background:#555; }
+  table.wk { width:100%; border-collapse:collapse; font-size:11px; border-top:1px solid var(--line); }
+  table.wk th, table.wk td { padding:3px 4px; text-align:right; border-bottom:1px solid #eef1f6; white-space:nowrap; }
+  table.wk th { background:var(--soft); color:var(--muted); font-weight:600; } table.wk td:first-child, table.wk th:first-child { text-align:left; color:var(--muted); }
+  .dz { display:inline-block; min-width:24px; text-align:center; color:#fff; font-weight:700; border-radius:4px; padding:0 4px; font-size:10px; }
+  .red { color:var(--accent) !important; font-weight:700; }
+  .tblw { overflow-x:auto; }
+  table.sum { border-collapse:collapse; width:100%; font-size:12px; }
+  table.sum th { background:var(--brand); color:#fff; font-weight:600; padding:6px 8px; text-align:left; position:sticky; top:0; white-space:nowrap; }
+  table.sum th.wkh { background:#1b4c8c; text-align:center; }
+  table.sum td { padding:4px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  table.sum .num { text-align:right; } table.sum td.wrap { white-space:normal; min-width:140px; max-width:240px; }
+  table.sum th[data-sort] { cursor:pointer; } table.sum th[data-sort]:hover { text-decoration:underline; }
+  table.sum tbody tr:nth-child(even) td { background:#fafbfd; }
+  table.sum tr.tot td { background:var(--soft); font-weight:700; border-top:2px solid var(--brand); }
+  table.sum td.th { width:40px; padding:2px 4px; } table.sum td.th img { width:34px; height:45px; object-fit:contain; display:block; background:var(--soft); }
+  table.sum td.th a.err img { visibility:hidden; }
+  .tbar { display:flex; justify-content:space-between; align-items:center; margin:6px 0 8px; font-size:13px; color:var(--muted); }
+  .tbar button, .more button { background:#fff; color:var(--brand); border:1px solid var(--brand); border-radius:6px; padding:5px 12px; font-weight:600; cursor:pointer; }
+  .more { text-align:center; margin:12px 0; }
+  .note { font-size:12px; color:var(--muted); margin:6px 0; }
+  @media print {
+    @page { size:A4 landscape; margin:8mm; }
+    .bar, .tabs, .tbar button, .more { display:none; }
+    header, h2, h3, .dz, .tr, table.sum th, .stat { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .card { content-visibility:visible; } .grid { grid-template-columns:repeat(3,1fr); gap:6px; }
+    h2 { break-before:page; } h2.first { break-before:auto; }
+  }
+</style>
+</head>
+<body>
+<header><h1>__TITLE__</h1><p>__SUBTITLE__</p></header>
+<div class="bar" id="bar">
+  <b class="l">Filtre:</b>
+  <span id="filters" style="display:contents"></span>
+  <label class="ctl">Değişim <select id="trend">
+    <option value="">Tümü</option><option value="up">İyileşen</option><option value="down">Kötüleşen</option>
+    <option value="eq">Aynı kalan</option><option value="new">Yeni gelen</option><option value="gone">Son haftada yok</option></select></label>
+  <label class="ctl">TR Sipariş ≥ <input type="number" id="trMin" min="0" step="100" placeholder="—"></label>
+  <label class="ctl">YD Sipariş ≥ <input type="number" id="ydMin" min="0" step="100" placeholder="—"></label>
+  <span class="ctl"><input type="search" id="q" placeholder="Model adı / option kod ara…" autocomplete="off"><span id="qn"></span></span>
+  <button class="pr" onclick="window.print()">PDF olarak kaydet / Yazdır</button>
+</div>
+<nav class="tabs" id="tabs"><button type="button" data-v="kart" class="on">Kartlar</button><button type="button" data-v="tablo">Tablo</button><button type="button" data-v="ozet">Özet</button></nav>
+<div class="stats" id="stats"></div>
+<main id="main"></main>
+
+<script>__FFLATE__</script>
+<script>
+// Veri sıkıştırılmış gömülür (deflate + base64)
+function unpack(b64) {
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return JSON.parse(fflate.strFromU8(fflate.inflateSync(u8)));
+}
+const WEEKS = unpack("__WEEKS__");      // [{label, kisa}]
+const DATA = unpack("__DATA__");        // option+cluster başına: sabit alanlar + w: [hafta verisi | null]
+const NW = WEEKS.length;
+// Etiket sırası (iyiden kötüye)
+const DURUMS = ['Çok İyi', 'İyi', 'Orta', 'Minimum Mağaza Kısıtına Takıldı', 'Kötü', 'Çok Kötü'];
+const DORD = Object.fromEntries(DURUMS.map((d, i) => [d, i]));
+const DCOL = {'Çok İyi': '#0f7b3f', 'İyi': '#5aa832', 'Orta': '#d9a400', 'Minimum Mağaza Kısıtına Takıldı': '#7a7f8c', 'Kötü': '#e07020', 'Çok Kötü': '#c62828'};
+const DKISA = {'Çok İyi': 'Çİ', 'İyi': 'İ', 'Orta': 'O', 'Minimum Mağaza Kısıtına Takıldı': 'MİN', 'Kötü': 'K', 'Çok Kötü': 'ÇK'};
+const RANGE_KEYS = [['kumas', 'Kumaş'], ['bitim', 'Bitim İşlemi'], ['paca', 'Paça Detayı'], ['yaka', 'Yaka Tipi']];
+const HAS_RANGE = DATA.some(o => o.range_need);
+const NF = {};
+const fmt = (v, d = 0) => v == null ? '-' : (NF[d] || (NF[d] = new Intl.NumberFormat('tr-TR', {minimumFractionDigits: d, maximumFractionDigits: d}))).format(v);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const normV = v => String(v ?? '').trim().toLocaleLowerCase('tr');
+const fold = v => normV(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+const search = code => 'https://www.lcw.com/arama?q=' + encodeURIComponent(code);
+const pctS = (n, t) => t ? '%' + fmt(n / t * 100, 1) : '-';
+
+// ── Hafta bazlı türetilmiş alanlar ──
+for (const o of DATA) {
+  const idx = o.w.map((x, i) => x ? i : -1).filter(i => i >= 0);
+  o.fi = idx[0]; o.li = idx[idx.length - 1];
+  const last = o.w[NW - 1], first = o.w[0];
+  o.ld = last ? last.d : '-';                       // son hafta durumu ('-' = son haftada yok)
+  o.lsat = last ? last.a : null; o.ltr = last ? last.tr : null; o.lyd = last ? last.yd : null;
+  // Değişim: ilk görüldüğü haftadan son haftaya durum sırası
+  if (!last) o.tr_ = 'gone';
+  else if (!first && NW > 1) o.tr_ = 'new';
+  else {
+    const a = DORD[o.w[o.fi].d] ?? 99, b = DORD[last.d] ?? 99;
+    o.tr_ = b < a ? 'up' : b > a ? 'down' : 'eq';
+  }
+  const fs = o.w[o.fi] ? o.w[o.fi].a : null, ls = o.w[o.li] ? o.w[o.li].a : null;
+  o.dsat = fs != null && ls != null && o.fi !== o.li ? ls - fs : null;
+}
+const TREND_TXT = {up: '▲ İyileşti', down: '▼ Kötüleşti', eq: '= Aynı', new: '★ Yeni', gone: '× Son haftada yok'};
+
+// ── Filtreler (açılır listeler; Klasman seçili Buyer + Merch'e göre daralır) ──
+const DIMS = [['buyer', 'Buyer Grup'], ['merch_alt_grup', 'Merch Alt Grup'], ['klasman', 'Klasman'], ['line', 'Line'],
+              ['cluster', 'Cluster'], ['ld', 'Son Hafta Durum']];
+const VALS = {};
+for (const [k] of DIMS) {
+  const cnt = new Map();
+  DATA.forEach(o => { const v = o[k] || '-'; cnt.set(v, (cnt.get(v) || 0) + 1); });
+  VALS[k] = [...cnt.entries()].sort(k === 'ld' ? (a, b) => (DORD[a[0]] ?? 99) - (DORD[b[0]] ?? 99) : (a, b) => String(a[0]).localeCompare(String(b[0]), 'tr'));
+}
+const OFF = Object.fromEntries(DIMS.map(([k]) => [k, new Set()]));
+const ON = (k, o) => !OFF[k].has(o[k] || '-');
+function availKlasman() {
+  const s = new Set(); DATA.forEach(o => { if (ON('buyer', o) && ON('merch_alt_grup', o)) s.add(o.klasman || '-'); }); return s;
+}
+function ddLabel(k) {
+  const vals = k === 'klasman' ? [...availKlasman()] : VALS[k].map(x => x[0]);
+  const on = vals.filter(v => !OFF[k].has(v)).length;
+  return `${DIMS.find(d => d[0] === k)[1]} (${on}/${vals.length})`;
+}
+document.getElementById('filters').innerHTML = DIMS.map(([k]) =>
+  `<details class="dd"><summary id="dd-${k}"></summary><div class="ddl" id="ddl-${k}">
+     <input type="search" class="dds" data-s="${k}" placeholder="Ara…">
+     <label><input type="checkbox" data-all="${k}" checked><b>Tümü</b></label>` +
+  VALS[k].map(([v, n]) => `<label data-t="${esc(fold(v))}"><input type="checkbox" data-f="${k}" value="${esc(v)}" checked>${esc(v)}<span class="n">${n}</span></label>`).join('') +
+  '</div></details>').join('');
+function refreshList(k) {
+  const box = document.getElementById('ddl-' + k);
+  const q = fold(box.querySelector('.dds').value), av = k === 'klasman' ? availKlasman() : null;
+  box.querySelectorAll('label[data-t]').forEach(l => { const v = l.querySelector('input').value; l.hidden = !((!av || av.has(v)) && (!q || l.dataset.t.includes(q))); });
+  const vis = [...box.querySelectorAll('label[data-t]')].filter(l => !l.hidden);
+  box.querySelector('input[data-all]').checked = vis.length > 0 && vis.every(l => l.querySelector('input').checked);
+  const sm = document.getElementById('dd-' + k);
+  sm.textContent = ddLabel(k); sm.classList.toggle('f', OFF[k].size > 0);
+}
+const bar = document.getElementById('bar');
+bar.addEventListener('input', e => { if (e.target.dataset.s) refreshList(e.target.dataset.s); });
+bar.addEventListener('change', e => {
+  const {f, all} = e.target.dataset, k = f || all;
+  if (!k) return;
+  if (all) bar.querySelectorAll(`input[data-f="${k}"]`).forEach(cb => {
+    if (cb.closest('label').hidden) return;
+    cb.checked = e.target.checked; e.target.checked ? OFF[k].delete(cb.value) : OFF[k].add(cb.value);
+  });
+  else e.target.checked ? OFF[k].delete(e.target.value) : OFF[k].add(e.target.value);
+  refreshList(k); if (k === 'buyer' || k === 'merch_alt_grup') refreshList('klasman');
+  LIMIT = 300; render();
+});
+DIMS.forEach(([k]) => refreshList(k));
+let QTOK = [], TREND = '', TRMIN = null, YDMIN = null;
+let qt = null;
+document.getElementById('q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { QTOK = fold(e.target.value).split(/\s+/).filter(Boolean); LIMIT = 300; render(); }, 150); });
+document.getElementById('trend').onchange = e => { TREND = e.target.value; LIMIT = 300; render(); };
+document.getElementById('trMin').oninput = e => { TRMIN = e.target.value === '' ? null : +e.target.value; render(); };
+document.getElementById('ydMin').oninput = e => { YDMIN = e.target.value === '' ? null : +e.target.value; render(); };
+const passQ = o => !QTOK.length || (o._q || (o._q = fold(`${o.urun_ad || ''} ${o.option_kod} ${o.option_kod.replace(/[^0-9a-z]/gi, '')} ${o.renk || ''}`)), QTOK.every(t => o._q.includes(t)));
+const shownRows = () => DATA.filter(o => DIMS.every(([k]) => ON(k, o)) && passQ(o) && (!TREND || o.tr_ === TREND) &&
+  (TRMIN == null || (o.ltr || 0) >= TRMIN) && (YDMIN == null || (o.lyd || 0) >= YDMIN));
+
+// ── Görsel ──
+const CDN = 'https://img-lcwaikiki.mncdn.com';
+const CDN_RE = /^https?:\/\/img-lcwaikiki\.mncdn\.com\/(?:mn\w+\/\d+\/\d+\/(?:[0-9a-fA-F]{6}\/)?)?(pim\/productimages\/[^\s"'<>?]+?\.(?:jpe?g|png|webp))/i;
+function imgUrls(u) {
+  if (!u || !u.startsWith('http')) return [];
+  const m = CDN_RE.exec(u);
+  return m ? [...new Set([`${CDN}/mnpadding/400/533/ffffff/${m[1]}`, u, `${CDN}/mnpadding/600/800/ffffff/${m[1]}`])] : [u];
+}
+function imgFail(el) {
+  const urls = JSON.parse(el.dataset.urls), i = +(el.dataset.i || 0) + 1;
+  if (i < urls.length) { el.dataset.i = i; el.src = urls[i]; } else el.parentNode.classList.add('err');
+}
+const imgTag = o => { const u = imgUrls(o.img); return u.length ? `<img loading="lazy" decoding="async" src="${esc(u[0])}" data-urls='${esc(JSON.stringify(u))}' onerror="imgFail(this)" alt="">` : ''; };
+const dz = d => d ? `<span class="dz" style="background:${DCOL[d] || '#555'}" title="${esc(d)}">${esc(DKISA[d] || d)}</span>` : '<span class="mut">—</span>';
+const indS = v => v == null ? '-' : `<span class="${v > 0.2 ? 'red' : ''}">%${fmt(v * 100, 1)}</span>`;
+
+// ── Kartlar ──
+let VIEW = 'kart', LIMIT = 300;
+function card(o) {
+  const rng = HAS_RANGE ? RANGE_KEYS.filter(([k]) => o[k] || (o.range_eksik || []).includes(k))
+    .map(([k, l]) => (o.range_eksik || []).includes(k) ? `<div class="kv miss"><span>${l}</span><b>EKSİK</b></div>` : `<div class="kv"><span>${l}</span><b>${esc(o[k])}</b></div>`).join('') : '';
+  const row = (lab, f) => `<tr><td>${lab}</td>${o.w.map(x => `<td>${x ? f(x) : '<span class="mut">—</span>'}</td>`).join('')}</tr>`;
+  return `<div class="card"><div class="top">
+      <a class="img" href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${imgTag(o)}</a>
+      <div class="info"><a class="code" href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${esc(o.option_kod)}</a>
+        <div class="name">${esc(o.urun_ad || '')}</div><div class="mut">${esc(o.renk || '')}${o.line ? ' · Line ' + esc(o.line) : ''} · ${esc(o.cluster || '-')}</div>
+        <span class="tr ${o.tr_}">${TREND_TXT[o.tr_]}</span>
+        <div class="kv" style="margin-top:4px"><span>TR Sipariş</span><b>${fmt(o.ltr)}</b></div>
+        <div class="kv"><span>YD Sipariş</span><b>${fmt(o.lyd)}</b></div>${rng}
+      </div></div>
+    <div class="wkw"><table class="wk"><tr><th>Hafta</th>${WEEKS.map(w => `<th>${esc(w.kisa)}</th>`).join('')}</tr>
+      ${row('Durum', x => dz(x.d))}${row('Satış', x => fmt(x.a))}${row('Stok', x => fmt(x.s))}${row('Devir', x => fmt(x.v, 2))}${row('İndirim', x => indS(x.i))}
+    </table></div></div>`;
+}
+function renderCards(rows) {
+  rows.sort((a, b) => a.merch_alt_grup.localeCompare(b.merch_alt_grup, 'tr') || a.klasman.localeCompare(b.klasman, 'tr') ||
+    (DORD[a.ld] ?? 99) - (DORD[b.ld] ?? 99) || (b.lsat || 0) - (a.lsat || 0));
+  const part = rows.slice(0, LIMIT);
+  let html = '', m = null, k = null, buf = [], first = true;
+  const flush = () => { if (buf.length) html += `<h3>${esc(k)} <small>${buf.length} ürün</small></h3><div class="grid">${buf.map(card).join('')}</div>`; buf = []; };
+  for (const o of part) {
+    if (o.merch_alt_grup !== m) { flush(); m = o.merch_alt_grup; k = null; html += `<h2 class="${first ? 'first' : ''}">${esc(m)}</h2>`; first = false; }
+    if (o.klasman !== k) { flush(); k = o.klasman; }
+    buf.push(o);
+  }
+  flush();
+  if (rows.length > part.length) html += `<p class="more"><button type="button" id="more">Daha fazla göster (${fmt(rows.length - part.length)} ürün daha)</button></p>`;
+  document.getElementById('main').innerHTML = html || '<p class="note">Filtreye uyan ürün yok.</p>';
+}
+
+// ── Tablo ──
+let TSORT = null;
+function tcols() {
+  const c = [['img', ''], ['option_kod', 'Option Kod'], ['urun_ad', 'Ürün Ad', 0, 'wrap'], ['renk', 'Renk'], ['line', 'Line'], ['buyer', 'Buyer Grup'],
+    ['klasman', 'Klasman', 0, 'wrap'], ['cluster', 'Cluster'], ['ltr', 'TR Sipariş', 1], ['lyd', 'YD Sipariş', 1], ['tr_', 'Değişim']];
+  WEEKS.forEach((w, i) => { c.push([`w${i}d`, `${w.kisa} Durum`, 0, '', i]); c.push([`w${i}a`, `${w.kisa} Satış`, 1, '', i]); });
+  c.push(['dsat', 'Satış Değişimi', 1]);
+  return c;
+}
+function tval(o, k) {
+  const m = /^w(\d+)([da])$/.exec(k);
+  if (m) { const x = o.w[+m[1]]; return x ? (m[2] === 'd' ? x.d : x.a) : null; }
+  return o[k];
+}
+function renderTable(rows) {
+  const cols = tcols();
+  if (TSORT) {
+    const c = cols.find(x => x[0] === TSORT.k);
+    rows.sort((a, b) => {
+      const x = tval(a, TSORT.k), y = tval(b, TSORT.k);
+      if (/d$/.test(TSORT.k) && /^w\d/.test(TSORT.k) || TSORT.k === 'ld') return ((DORD[x] ?? 99) - (DORD[y] ?? 99)) * TSORT.dir;
+      if (TSORT.k === 'tr_') return (['up', 'new', 'eq', 'down', 'gone'].indexOf(x) - ['up', 'new', 'eq', 'down', 'gone'].indexOf(y)) * TSORT.dir;
+      if (c && c[2]) return ((x ?? -Infinity) - (y ?? -Infinity)) * TSORT.dir;
+      return String(x || '').localeCompare(String(y || ''), 'tr') * TSORT.dir;
+    });
+  } else rows.sort((a, b) => a.merch_alt_grup.localeCompare(b.merch_alt_grup, 'tr') || a.klasman.localeCompare(b.klasman, 'tr') ||
+    (DORD[a.ld] ?? 99) - (DORD[b.ld] ?? 99) || (b.lsat || 0) - (a.lsat || 0));
+  TROWS = rows;
+  const part = rows.slice(0, Math.max(LIMIT, 500));
+  const head = cols.map(([k, l, n, , wi]) => `<th class="${n ? 'num' : ''}${wi != null ? ' wkh' : ''}" ${k !== 'img' ? `data-sort="${k}"` : ''}>${esc(l)}${TSORT && TSORT.k === k ? (TSORT.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  const body = part.map(o => '<tr>' + cols.map(([k, , n, cls]) => {
+    if (k === 'img') return `<td class="th"><a href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${imgTag(o)}</a></td>`;
+    if (k === 'option_kod') return `<td><a class="code" href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${esc(o.option_kod)}</a></td>`;
+    if (k === 'tr_') return `<td><span class="tr ${o.tr_}">${TREND_TXT[o.tr_]}</span></td>`;
+    const v = tval(o, k);
+    if (/^w\d+d$/.test(k)) return `<td>${v ? dz(v) : '<span class="mut">—</span>'}</td>`;
+    if (k === 'dsat') return `<td class="num ${v < 0 ? 'red' : ''}">${v == null ? '-' : (v > 0 ? '+' : '') + fmt(v)}</td>`;
+    return `<td class="${n ? 'num' : ''} ${cls || ''}">${n ? fmt(v) : esc(v || '-')}</td>`;
+  }).join('') + '</tr>').join('');
+  document.getElementById('main').innerHTML =
+    `<div class="tbar"><span>${fmt(rows.length)} ürün${rows.length > part.length ? ` · ilk ${fmt(part.length)} gösteriliyor` : ''}</span><button type="button" id="csv">Excel'e aktar (CSV)</button></div>
+     <div class="tblw"><table class="sum"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` +
+    (rows.length > part.length ? `<p class="more"><button type="button" id="more">Tümünü göster (${fmt(rows.length)})</button></p>` : '');
+}
+let TROWS = [];
+
+// ── Özet: hafta hafta Çok İyi + İyi oranı (Minimum hariç) ve durum geçişleri ──
+function weekRatioTable(rows, key, title) {
+  const groups = new Map();
+  for (const o of rows) { const g = o[key] || '-'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(o); }
+  const cell = (list, i) => {
+    let n = 0, good = 0;
+    for (const o of list) { const x = o.w[i]; if (!x || x.d === 'Minimum Mağaza Kısıtına Takıldı') continue; n++; if (x.d === 'Çok İyi' || x.d === 'İyi') good++; }
+    return n ? `<td class="num"><b>${pctS(good, n)}</b><br><span class="mut">${good}/${n}</span></td>` : '<td class="num mut">—</td>';
+  };
+  const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  return `<h3>${esc(title)} <small>Çok İyi + İyi oranı (Minimum Mağaza hariç) · iyi / toplam</small></h3><div class="tblw"><table class="sum"><thead><tr><th>${esc(title.split(' ›')[0])}</th>` +
+    WEEKS.map(w => `<th class="num wkh">${esc(w.label)}</th>`).join('') + '</tr></thead><tbody>' +
+    ordered.map(([g, list]) => `<tr><td class="wrap">${esc(g)}</td>${WEEKS.map((w, i) => cell(list, i)).join('')}</tr>`).join('') +
+    `<tr class="tot"><td>Toplam</td>${WEEKS.map((w, i) => cell(rows, i)).join('')}</tr></tbody></table></div>`;
+}
+function renderSummary(rows) {
+  const fi = 0, li = NW - 1;
+  const both = rows.filter(o => o.w[fi] && o.w[li]);
+  const mat = {}; both.forEach(o => { const a = o.w[fi].d, b = o.w[li].d; mat[a] = mat[a] || {}; mat[a][b] = (mat[a][b] || 0) + 1; });
+  const ds = DURUMS.filter(d => both.some(o => o.w[fi].d === d || o.w[li].d === d));
+  const matrix = NW > 1 ? `<h3>Durum geçişi: ${esc(WEEKS[fi].label)} → ${esc(WEEKS[li].label)} <small>iki haftada da olan ${fmt(both.length)} ürün · satır: ilk hafta, sütun: son hafta</small></h3>
+    <div class="tblw"><table class="sum"><thead><tr><th>${esc(WEEKS[fi].label)} \\ ${esc(WEEKS[li].label)}</th>${ds.map(d => `<th class="num">${dz(d)} ${esc(d)}</th>`).join('')}<th class="num">Toplam</th></tr></thead><tbody>` +
+    ds.map(a => { const r = mat[a] || {}; const t = ds.reduce((s, b) => s + (r[b] || 0), 0);
+      return `<tr><td>${dz(a)} ${esc(a)}</td>${ds.map(b => { const n = r[b] || 0, ia = DORD[a], ib = DORD[b];
+        const bg = !n ? '' : ib < ia ? 'background:#e3f4e8' : ib > ia ? 'background:#fde7e7' : 'background:#f1f2f5';
+        return `<td class="num" style="${bg}">${n ? `<b>${n}</b> <span class="mut">${pctS(n, t)}</span>` : '<span class="mut">–</span>'}</td>`; }).join('')}<td class="num"><b>${t}</b></td></tr>`; }).join('') +
+    '</tbody></table></div><p class="note">Yeşil: iyileşen, kırmızı: kötüleşen, gri: aynı kalan.</p>' : '';
+  document.getElementById('main').innerHTML = matrix + weekRatioTable(rows, 'buyer', 'Buyer Grup › hafta') + weekRatioTable(rows, 'klasman', 'Klasman › hafta');
+}
+
+function renderStats(rows) {
+  const c = {up: 0, down: 0, eq: 0, new: 0, gone: 0}; rows.forEach(o => c[o.tr_]++);
+  document.getElementById('stats').innerHTML = `<div class="stat"><b>${fmt(rows.length)}</b><span>Ürün</span></div>` +
+    [['up', 'İyileşen', '#0f7b3f'], ['down', 'Kötüleşen', '#e30613'], ['eq', 'Aynı kalan', '#7a7f8c'], ['new', 'Yeni gelen', '#2f6fd0'], ['gone', 'Son haftada yok', '#555']]
+      .map(([k, l, col]) => `<div class="stat" style="border-color:${col}"><b>${fmt(c[k])}</b><span>${l}</span></div>`).join('') +
+    `<div class="stat"><b>${fmt(rows.reduce((s, o) => s + (o.lsat || 0), 0))}</b><span>Son hafta satış</span></div>`;
+}
+function render() {
+  const rows = shownRows();
+  document.getElementById('qn').textContent = QTOK.length ? `${fmt(rows.length)} sonuç` : '';
+  renderStats(rows);
+  if (VIEW === 'kart') renderCards(rows); else if (VIEW === 'tablo') renderTable(rows); else renderSummary(rows);
+}
+document.getElementById('tabs').addEventListener('click', e => {
+  const v = e.target.dataset.v; if (!v || v === VIEW) return;
+  VIEW = v; LIMIT = 300;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  render();
+});
+document.getElementById('main').addEventListener('click', e => {
+  const th = e.target.closest('th[data-sort]');
+  if (th) { const k = th.dataset.sort, c = tcols().find(x => x[0] === k);
+    TSORT = TSORT && TSORT.k === k ? {k, dir: -TSORT.dir} : {k, dir: c && c[2] ? -1 : 1}; render(); return; }
+  if (e.target.id === 'more') { LIMIT = Infinity; render(); return; }
+  if (e.target.id === 'csv') {
+    const cols = tcols().filter(c => c[0] !== 'img');
+    const cell = v => { v = String(v ?? ''); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const val = (o, k) => { const v = k === 'tr_' ? TREND_TXT[o.tr_] : tval(o, k); return typeof v === 'number' ? String(v).replace('.', ',') : v; };
+    const lines = [cols.map(c => c[1]).join(';')].concat(TROWS.map(o => cols.map(([k]) => cell(val(o, k))).join(';')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv'}));
+    a.download = 'merch_trend.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+});
+render();
+</script>
+</body>
+</html>

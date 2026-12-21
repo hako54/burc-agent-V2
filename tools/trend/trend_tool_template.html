@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merch Trend Raporu</title>
+<style>
+  :root { --brand:#002f6c; --accent:#e30613; --text:#1d2433; --muted:#6b7385; --line:#d9dee8; --soft:#f3f5f9; --ok:#0f7b3f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  [hidden] { display:none !important; }
+  body { font:14px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--text); background:var(--soft); }
+  header { background:var(--brand); color:#fff; padding:14px 20px; border-bottom:3px solid var(--accent); }
+  header h1 { font-size:19px; } header p { font-size:12px; color:#cfd8ea; }
+  .wrap { max-width:1100px; margin:0 auto; padding:16px; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:14px; }
+  .panel h2 { font-size:15px; color:var(--brand); margin-bottom:4px; }
+  .hint { font-size:12px; color:var(--muted); margin-bottom:10px; }
+  .drops { display:grid; grid-template-columns:2fr 1fr; gap:12px; }
+  @media (max-width:700px) { .drops { grid-template-columns:1fr; } }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:18px; text-align:center; cursor:pointer; color:var(--muted); display:block; min-height:96px; }
+  .drop.over { border-color:var(--brand); background:#eef3fb; }
+  .drop.done { border-style:solid; border-color:var(--ok); background:#f1f9f4; color:var(--text); }
+  .drop.err { border-style:solid; border-color:var(--accent); background:#fdecee; }
+  .drop b { display:block; color:var(--text); font-size:15px; margin-bottom:2px; }
+  .drop small { display:block; margin-top:4px; }
+  .drop.err small { color:var(--accent); font-weight:600; }
+  table.wl { width:100%; border-collapse:collapse; margin-top:12px; font-size:13px; }
+  table.wl th { text-align:left; color:var(--muted); font-weight:500; padding:5px 8px; border-bottom:1px solid var(--line); }
+  table.wl td { padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  table.wl .st.busy { color:#b07d00; } table.wl .st.ok { color:var(--ok); } table.wl .st.err { color:var(--accent); font-weight:600; }
+  table.wl .warn { color:#a66300; font-size:12px; }
+  table.wl button { background:none; border:0; color:var(--accent); cursor:pointer; font-size:15px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
+  button.b { background:var(--brand); color:#fff; border:0; border-radius:7px; padding:10px 18px; font-weight:600; font-size:14px; cursor:pointer; }
+  button.b.sec { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  button.b:disabled { opacity:.45; cursor:default; }
+  #status { font-size:13px; color:var(--muted); } #status.err { color:var(--accent); font-weight:600; } #status.ok { color:var(--ok); font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 Merch Trend Raporu</h1>
+  <p>Aynı formattaki 4-5 haftalık dosyayı bırakın; her ürünün haftalar içindeki performansını yan yana görün. Dosyalar bilgisayarınızda işlenir, hiçbir yere gönderilmez.</p>
+</header>
+<div class="wrap">
+  <div class="panel">
+    <h2>1 · Dosyalar</h2>
+    <p class="hint">Haftalık dosyaları birlikte ya da tek tek bırakın (hafta numarası dosya adından okunur, ör. "41.hafta"). Bıraktığınız anda arka planda okunur.</p>
+    <div class="drops">
+      <label class="drop" id="dropW"><input type="file" accept=".xlsx,.xlsm,.xlsb,.xls" multiple hidden>
+        <b>Haftalık Excel dosyaları</b><span>Birden fazla dosya seçebilir ya da sürükleyebilirsiniz</span><small></small></label>
+      <label class="drop" id="dropR"><input type="file" accept=".xlsx,.xlsm,.xlsb,.xls" hidden>
+        <b>RANGE kontrol dosyası</b><span>Opsiyonel · Kumaş / Bitim / Paça / Yaka</span><small></small></label>
+    </div>
+    <table class="wl" id="wl" hidden><thead><tr><th>Hafta</th><th>Dosya</th><th>Satır</th><th>Durum</th><th></th></tr></thead><tbody></tbody></table>
+  </div>
+  <div class="panel row">
+    <button class="b" id="go" disabled>Raporu Oluştur</button>
+    <button class="b sec" id="save" disabled>Raporu kaydet (HTML)</button>
+    <span id="status"></span>
+  </div>
+</div>
+
+<script id="xlsxlib">@@TOOL_XLSX_JS@@</script>
+<script id="fflatelib">@@TOOL_FFLATE@@</script>
+<script id="core">@@TOOL_CORE@@</script>
+<script>
+const REPORT_TEMPLATE = @@TOOL_REPORT_TEMPLATE@@;
+const $ = id => document.getElementById(id);
+const status = (msg, cls = '') => { $('status').textContent = msg; $('status').className = cls; };
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function pack(v) {
+  const u8 = fflate.deflateSync(fflate.strToU8(JSON.stringify(v)), {level: 9});
+  let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// ── Dosyalar ve arka plan okuma (işçi çökerse sayfada) ──
+const FILES = new Map();   // id → {file, state: 'busy'|'ok'|'err', msg}
+let RANGE_FILE = null, RESULT = null, busy = 0, worker = null, nextId = 1, pendingOpen = null;
+function getWorker() {
+  if (worker !== null) return worker;
+  try {
+    const src = $('xlsxlib').textContent + '\n' + $('core').textContent +
+      '\nonmessage = e => { try { postMessage(handle(e.data)); } catch (err) { postMessage({kind: e.data.type, id: e.data.id, error: err.message}); } };';
+    worker = new Worker(URL.createObjectURL(new Blob([src], {type: 'text/javascript'})));
+    worker.onmessage = e => onResult(e.data);
+    worker.onerror = e => { if (e.preventDefault) e.preventDefault(); workerFailed(); };
+  } catch (e) { worker = false; }
+  return worker;
+}
+function workerFailed() {
+  if (worker) { try { worker.terminate(); } catch (e) {} }
+  worker = false; busy = 0;
+  status('Arka planda okunamadı, sayfa içinde tekrar okunuyor…');
+  if (RANGE_FILE) send('range', null, RANGE_FILE);
+  FILES.forEach((f, id) => send('weekly', id, f.file));
+}
+async function send(type, id, file) {
+  busy++;
+  let buf = null;
+  if (file) {
+    try { buf = await file.arrayBuffer(); }
+    catch (e) { busy--; onResult({kind: type, id, error: 'Dosya açılamadı. Excel\'de açıksa kapatıp tekrar deneyin.'}); return; }
+  }
+  const msg = {type, id, name: file ? file.name : '', buf};
+  const wk = getWorker();
+  if (wk) wk.postMessage(msg, buf ? [buf] : []);
+  else setTimeout(() => { try { onResult(handle(msg)); } catch (err) { onResult({kind: type, id, error: err.message}); } }, 20);
+}
+function onResult(r) {
+  busy = Math.max(0, busy - 1);
+  if (r.error) {
+    if (r.kind === 'weekly' && FILES.has(r.id)) Object.assign(FILES.get(r.id), {state: 'err', msg: r.error});
+    if (r.kind === 'range') { $('dropR').className = 'drop err'; $('dropR').querySelector('small').textContent = '✗ ' + r.error; }
+    status('Hata: ' + r.error, 'err');
+  } else {
+    RESULT = r;
+    if (r.kind === 'weekly' && FILES.has(r.id)) FILES.get(r.id).state = 'ok';
+    if (r.kind === 'range') { $('dropR').className = 'drop done'; $('dropR').querySelector('small').textContent = `✓ ${RANGE_FILE.name} · okundu`; }
+  }
+  renderList();
+  if (!busy && RESULT && RESULT.weeks.length) {
+    status(`Hazır: ${RESULT.weeks.length} hafta · ${RESULT.data.length.toLocaleString('tr-TR')} ürün` +
+      (RESULT.hasRange ? ` · ${RESULT.warnings.length} RANGE uyarısı` : '') + (RESULT.weeks.length < 2 ? ' · karşılaştırma için en az 2 hafta ekleyin' : ''), 'ok');
+    if (pendingOpen) { const w = pendingOpen; pendingOpen = null; openReport(w); }
+  }
+}
+function renderList() {
+  const weeks = RESULT ? RESULT.weeks : [];
+  const byId = new Map(weeks.map(w => [w.id, w]));
+  const rows = [...FILES.entries()].map(([id, f]) => {
+    const w = byId.get(id);
+    const st = f.state === 'busy' ? '<span class="st busy">okunuyor…</span>' : f.state === 'err' ? `<span class="st err">✗ ${escHtml(f.msg)}</span>` : '<span class="st ok">✓ okundu</span>';
+    const warn = w && w.diag && w.diag.eksik.length ? `<div class="warn">Bulunamayan sütunlar: ${w.diag.eksik.map(escHtml).join(', ')}</div>` : '';
+    return {no: w ? (w.label.match(/^(\d+)/) || [0, 999])[1] : 999,
+      html: `<tr><td><b>${w ? escHtml(w.label) : '—'}</b></td><td>${escHtml(f.file.name)}</td><td>${w ? w.count.toLocaleString('tr-TR') : ''}</td><td>${st}${warn}</td><td><button data-rm="${id}" title="Çıkar">✕</button></td></tr>`};
+  }).sort((a, b) => a.no - b.no);
+  $('wl').hidden = !rows.length;
+  $('wl').querySelector('tbody').innerHTML = rows.map(r => r.html).join('');
+  $('dropW').className = 'drop' + (FILES.size ? ' done' : '');
+  $('dropW').querySelector('small').textContent = FILES.size ? `${FILES.size} dosya eklendi · daha fazla eklemek için tıklayın ya da sürükleyin` : '';
+  const ok = RESULT && RESULT.weeks.length > 0;
+  $('go').disabled = $('save').disabled = !ok;
+}
+$('wl').addEventListener('click', e => {
+  const id = e.target.dataset.rm; if (!id) return;
+  FILES.delete(+id); send('remove', +id, null);
+});
+function addWeekly(files) {
+  for (const file of files) {
+    // Aynı adlı dosya yeniden eklenirse eskisinin yerine geçer
+    let id = [...FILES.entries()].find(([, f]) => f.file.name === file.name)?.[0];
+    if (id == null) id = nextId++;
+    FILES.set(id, {file, state: 'busy'});
+    send('weekly', id, file);
+  }
+  status('Dosyalar arka planda okunuyor…'); renderList();
+}
+function setupDrop(id, cb) {
+  const el = $(id), input = el.querySelector('input');
+  input.onchange = e => { if (e.target.files.length) cb([...e.target.files]); e.target.value = ''; };
+  ['dragover', 'dragleave', 'drop'].forEach(ev => el.addEventListener(ev, e => {
+    e.preventDefault(); el.classList.toggle('over', ev === 'dragover');
+    if (ev === 'drop' && e.dataTransfer.files.length) cb([...e.dataTransfer.files]);
+  }));
+}
+['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
+setupDrop('dropW', addWeekly);
+setupDrop('dropR', files => {
+  RANGE_FILE = files[0];
+  $('dropR').className = 'drop'; $('dropR').querySelector('small').textContent = `${RANGE_FILE.name} · okunuyor…`;
+  send('range', null, RANGE_FILE);
+});
+
+// ── Rapor ──
+function buildReport() {
+  const weeks = RESULT.weeks;
+  const title = `LCW Trend Raporu — ${weeks.length > 1 ? `${weeks[0].label} → ${weeks[weeks.length - 1].label}` : weeks[0].label}`;
+  const subtitle = `${weeks.length} hafta · ${RESULT.data.length.toLocaleString('tr-TR')} ürün (option + cluster) · Kaynak: ` +
+    weeks.map(w => w.name).join(', ') + (RESULT.hasRange && RANGE_FILE ? ` + ${RANGE_FILE.name}` : '');
+  const html = REPORT_TEMPLATE
+    .replace(/__TITLE__/g, escHtml(title))
+    .replace('__SUBTITLE__', escHtml(subtitle))
+    .replace('__WEEKS__', () => pack(weeks.map(w => ({label: w.label, kisa: w.kisa}))))
+    .replace('__DATA__', () => pack(RESULT.data));
+  const a = weeks[0].label.match(/^(\d+)/), b = weeks[weeks.length - 1].label.match(/^(\d+)/);
+  return {html, name: a && b ? `trend_${a[1]}-${b[1]}_hafta.html` : 'merch_trend_raporu.html'};
+}
+function openReport(win) {
+  const url = URL.createObjectURL(new Blob([buildReport().html], {type: 'text/html'}));
+  if (win && !win.closed) win.location.href = url;
+  else if (!window.open(url, '_blank')) status('Tarayıcı yeni sekmeyi engelledi; "Raporu kaydet" ile indirebilirsiniz.', 'err');
+}
+$('go').onclick = () => {
+  const win = window.open('', '_blank');
+  if (win) win.document.write('<p style="font:16px sans-serif;padding:20px">Rapor hazırlanıyor…</p>');
+  if (busy) { pendingOpen = win; status('Dosyalar okunuyor; bitince rapor açılacak…'); return; }
+  openReport(win);
+};
+$('save').onclick = () => {
+  const {html, name} = buildReport();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+</script>
+</body>
+</html>

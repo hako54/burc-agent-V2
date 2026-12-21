@@ -281,3 +281,20 @@ tarayıcıda açılır; haftalık Excel ve RANGE dosyası bırakılınca rapor b
 hazırlanır (sunucu, kurulum, internet gerekmez; görseller için internet gerekir).
 Excel okuma kütüphanesi (SheetJS, Apache-2.0) dosyanın içine gömülüdür.
 Rapor şablonu değişirse aracı yeniden üretin: `python tools/build_merch_tool.py`
+
+## 📈 Merch Trend Raporu (haftalar arası karşılaştırma — ayrı araç)
+
+`tools/Merch_Trend_Raporu.html`: aynı formattaki 4-5 (veya daha fazla) haftalık dosya
+bırakılınca her ürünün (option kod + cluster) haftalar içindeki performansı yan yana
+raporlanır. **Merch Rapor Oluşturucu'dan bağımsızdır**; kendi kodu `tools/trend/`
+altındadır (okuma kodu `_core.js` kopyadır), ikisi ayrı ayrı değiştirilebilir.
+
+- Kartlar: hafta hafta Durum / Satış / Stok / Devir / İndirim + değişim etiketi
+  (İyileşti / Kötüleşti / Aynı / Yeni / Son haftada yok), Line, TR ve YD Sipariş
+- Tablo: haftalar yan yana (Durum + Satış), satış değişimi, sıralama, CSV
+- Özet: ilk → son hafta durum geçiş matrisi; Buyer Grup ve Klasman bazında hafta hafta
+  Çok İyi + İyi oranı (Minimum Mağaza hariç)
+- Filtreler: Buyer Grup, Merch Alt Grup, Klasman, Line, Cluster, son hafta Durum,
+  değişim, TR Sipariş ≥, YD Sipariş ≥, model adı / option kod arama
+
+Yeniden üretmek: `python tools/trend/build_trend.py`
