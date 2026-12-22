@@ -8,7 +8,7 @@ başlığı ve kısa özet yazar. Kırmızı-altın yılbaşı kapağı.
 Akış: LLM metni → bölüm bölüm seslendirme → tek ses dosyası → tek HeyGen
 klibi → üstüne yazılar → kapak ilk kare → YouTube + Instagram.
 
-Takvim: YEARLY_START (varsayılan 2026-12-19) itibarıyla her gün
+Takvim: YEARLY_START (varsayılan 2026-12-23) itibarıyla her gün
 YEARLY_TIME'da (19:15) sıradaki burç; önizleme/onay için /api/yearly/*.
 """
 
@@ -32,7 +32,7 @@ YEAR = int(os.environ.get("YEARLY_YEAR", "2027"))
 OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", "output"))
 ORDER = ["koc", "boga", "ikizler", "yengec", "aslan", "basak",
          "terazi", "akrep", "yay", "oglak", "kova", "balik"]
-DEFAULT_LOOK = "8a2c4e17ba11e86abe51b7b39998dffe"   # yılbaşı masası, belden yukarı
+DEFAULT_LOOK = "5c46448e5a82efacbe4b47aea64dffa2"  # geniş kadraj, masada oturan
 W, H = 1080, 1920
 RED, DARK, GOLD = (122, 14, 22), (40, 4, 10), (236, 196, 92)
 
@@ -50,7 +50,7 @@ def look_id() -> str:
 def look_image() -> str:
     """Kapak için astrolog görseli (presenter_looks adayı)."""
     p = Path(os.environ.get("DATA_DIR", "data")) / "presenter_looks" / \
-        os.environ.get("YEARLY_LOOK_IMAGE", "masa13.png")
+        os.environ.get("YEARLY_LOOK_IMAGE", "genis2.png")
     return str(p) if p.exists() else ""
 
 
@@ -91,7 +91,7 @@ TEASER = "tanitim"
 
 
 def _teaser_content() -> dict:
-    start = os.environ.get("YEARLY_START_TEXT", "19 Aralık")
+    start = os.environ.get("YEARLY_START_TEXT", "23 Aralık")
     sign = {"name": "Tüm Burçlar", "symbol": "✨", "dates": f"{start}'ta başlıyor"}
     segs = [
         {"section": "giris", "label": "", "caption": "",
@@ -130,7 +130,7 @@ def _general_content() -> dict:
     """Tüm burçları kapsayan tek video: 2027 burç sıralaması (12'den 1'e).
     İzleyici kendi burcunu görmek için sonuna kadar izler."""
     from zodiac import get_sign
-    start = os.environ.get("YEARLY_START_TEXT", "19 Aralık")
+    start = os.environ.get("YEARLY_START_TEXT", "23 Aralık")
     names = {k: get_sign(k)["name"] for k in ORDER}
     prompt = f"""Sen sıcak, esprili bir Türk astroloğusun. {YEAR} yılı için 12
 burcu "yılı en parlak geçecek burçlar" sıralamasına koy (12. sıradan 1.
@@ -369,7 +369,7 @@ def _cutout(path: str) -> Image.Image:
     # Kırpma oranları görünüme göre ayarlanabilir (masa görünümü: yüz
     # görselin üst-orta kısmında)
     side = int(min(w, h) * float(os.environ.get("YEARLY_CUT_SIDE", "0.6")))
-    top = int(h * float(os.environ.get("YEARLY_CUT_TOP", "0.13")))
+    top = int(h * float(os.environ.get("YEARLY_CUT_TOP", "0.10")))
     cx = int(w * float(os.environ.get("YEARLY_CUT_CX", "0.5")))
     cx = max(side // 2, min(w - side // 2, cx))
     im = im.crop((cx - side // 2, top, cx + side // 2, top + side))
@@ -681,7 +681,7 @@ def produce(sign_key: str) -> dict:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     audio, times = make_audio(content["segments"], prefix)
     out = f"{prefix}.mp4"
-    if os.environ.get("YEARLY_MODE", "hybrid") == "full":
+    if os.environ.get("YEARLY_MODE", "full") == "full":
         clip = make_presenter_clip(audio, content["title"],
                                    f"{prefix}_presenter.mp4")
         render(content, clip, times, out)
@@ -780,7 +780,7 @@ def daily_job() -> None:
     st = _state()
     if not st.get("approved"):
         return
-    start = os.environ.get("YEARLY_START", "2026-12-19")
+    start = os.environ.get("YEARLY_START", "2026-12-23")
     if now_local().strftime("%Y-%m-%d") < start:
         return
     pub = st.get("published", {})
