@@ -187,8 +187,14 @@ Sadece JSON:
             "head": f"✨ {YEAR} BURÇ SIRALAMASI"}
     return {"sign_key": GENERAL, "sign": sign,
             "title": f"{YEAR}'de Yılı En Parlak Geçecek Burçlar ✨ 12'den 1'e",
-            "segments": segs, "caption": data.get("caption", ""),
+            "segments": segs, "caption": _digits(data.get("caption", "")),
             "hashtags": data.get("hashtags", []), "provider": provider}
+
+
+def _digits(text: str) -> str:
+    """Seslendirme için yazıyla yazılan yılı açıklama/başlıkta rakama çevirir."""
+    import re
+    return re.sub(r"(?i)iki\s+bin\s+yirmi\s+yedi", str(YEAR), text or "")
 
 
 def build_content(sign_key: str) -> dict:
@@ -223,11 +229,11 @@ def build_content(sign_key: str) -> dict:
              f"{sign['name']} arkadaşına gönder.")
     segs.append({"section": "kapanis", "label": "", "caption": "",
                  "narration": outro})
-    title = (data.get("title") or f"{sign['name']} Burcu {YEAR} Yorumu").strip()
+    title = _digits((data.get("title") or f"{sign['name']} Burcu {YEAR} Yorumu").strip())
     if str(YEAR) not in title:
         title = f"{sign['name']} Burcu {YEAR} Yorumu ✨"
     return {"sign_key": sign_key, "sign": sign, "title": title,
-            "segments": segs, "caption": data.get("caption", ""),
+            "segments": segs, "caption": _digits(data.get("caption", "")),
             "hashtags": data.get("hashtags", []), "provider": provider}
 
 
@@ -740,6 +746,7 @@ def publish(sign_key: str) -> dict:
     from services.ig_content import _upload_youtube
     d = _data_dir() / sign_key
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    meta["title"], meta["caption"] = _digits(meta["title"]), _digits(meta["caption"])
     stamp = now_local().strftime("%Y%m%d_%H%M%S")
     out = str(OUTPUT_DIR / f"yearly_pub_{sign_key}_{stamp}.mp4")
     cover = out.replace(".mp4", "_cover.jpg")
