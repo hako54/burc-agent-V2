@@ -116,6 +116,11 @@ def _sign_in(text: str):
     low = [tr_lower(w).replace("'", "").replace("’", "").translate(_ASCII)
            for w in words]
     has_burc = any(w.startswith("burc") for w in low)
+    # "Koç. Aldım kabul ettim..." — yoruma çıplak burç adıyla başlamak
+    # (ekli "koçum" değil) burcunu yazmak demek
+    first = _sign_word(words[0])
+    if first and low[0] == first:
+        return first
     for w, a in zip(words, low):
         key = _sign_word(w)
         if not key:
