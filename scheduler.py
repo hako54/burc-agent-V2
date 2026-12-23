@@ -322,14 +322,17 @@ def start_scheduler():
     # 2027 burç yorumları serisi (onaydan sonra her akşam bir burç)
     try:
         from services import yearly
-        yh, ym = map(int, os.environ.get("YEARLY_TIME", "19:15").split(":"))
-        scheduler.add_job(
-            yearly.daily_job,
-            CronTrigger(hour=yh, minute=ym, timezone=tz),
-            id="yearly_series", name="2027 burç yorumları",
-            misfire_grace_time=3600, replace_existing=True,
-        )
-        log.info(f"📅 2027 burç yorumları @ {yh:02d}:{ym:02d}")
+        times = os.environ.get("YEARLY_TIMES", "19:15,21:30").split(",")
+        for i, t in enumerate(x.strip() for x in times if x.strip()):
+            yh, ym = map(int, t.split(":"))
+            scheduler.add_job(
+                yearly.daily_job,
+                CronTrigger(hour=yh, minute=ym, timezone=tz),
+                id="yearly_series" if i == 0 else f"yearly_series_{i}",
+                name="2027 burç yorumları",
+                misfire_grace_time=3600, replace_existing=True,
+            )
+            log.info(f"📅 2027 burç yorumları @ {yh:02d}:{ym:02d}")
     except Exception as e:
         log.warning(f"2027 serisi zamanlanamadı: {e}")
 
