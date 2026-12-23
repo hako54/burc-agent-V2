@@ -9,7 +9,7 @@ Akış: LLM metni → bölüm bölüm seslendirme → tek ses dosyası → tek H
 klibi → üstüne yazılar → kapak ilk kare → YouTube + Instagram.
 
 Takvim: YEARLY_START (varsayılan 2026-12-23) itibarıyla her gün
-YEARLY_TIME'da (19:15) sıradaki burç; önizleme/onay için /api/yearly/*.
+YEARLY_TIMES'ta (19:15 ve 21:30) sıradaki burç; önizleme/onay için /api/yearly/*.
 """
 
 import os
@@ -64,10 +64,10 @@ veren, umut dolu; korkutma, kesin vaat yok). Burç: {sign['name']}
 {sign['symbol']} ({sign['dates']}), element: {sign['element']}, yönetici:
 {sign['ruler']}, özellikler: {sign['traits']}.
 
-Bölümler (sırayla): giriş (merak uyandıran tek cümle), genel enerji, aşk,
-para ve kariyer, sağlık ve enerji, en şanslı dönem (yılın hangi ayları),
-tavsiye. Her bölümün narration'ı 1-2 kısa cümle; TÜM narration toplamı
-EN FAZLA 125 KELİME. Gezegen geçişlerini genel ve doğru ifadelerle kullan,
+Video yaklaşık 40 saniye olacak. Bölümler (sırayla): giriş (merak
+uyandıran tek kısa cümle), aşk, para ve kariyer, sağlık ve enerji, en şanslı
+dönem (yılın hangi ayları). Her bölümün narration'ı TEK kısa cümle; TÜM
+narration toplamı EN FAZLA 65 KELİME. Gezegen geçişlerini genel ve doğru ifadelerle kullan,
 tarih uydurma. TÜRKÇE İMLA: "de/da", "ki", "mi" ayrı. Sayıları yazıyla yaz.
 
 Sadece JSON:
@@ -75,12 +75,10 @@ Sadece JSON:
   "title": "{sign['name']} Burcu {YEAR} Yorumu + merak uyandıran 2-4 kelime (emoji en fazla 1)",
   "segments": [
     {{"section": "giris", "label": "", "caption": "", "narration": "..."}},
-    {{"section": "genel", "label": "{YEAR} GENEL", "caption": "en fazla 6 kelimelik özet", "narration": "..."}},
-    {{"section": "ask", "label": "AŞK", "caption": "...", "narration": "..."}},
+    {{"section": "ask", "label": "AŞK", "caption": "en fazla 6 kelimelik özet", "narration": "..."}},
     {{"section": "para", "label": "PARA & KARİYER", "caption": "...", "narration": "..."}},
     {{"section": "saglik", "label": "SAĞLIK", "caption": "...", "narration": "..."}},
-    {{"section": "sans", "label": "ŞANSLI DÖNEM", "caption": "...", "narration": "..."}},
-    {{"section": "tavsiye", "label": "TAVSİYE", "caption": "...", "narration": "..."}}
+    {{"section": "sans", "label": "ŞANSLI DÖNEM", "caption": "...", "narration": "..."}}
   ],
   "caption": "Instagram/YouTube açıklaması (2-3 cümle, sonunda 'Burcunu yorumlara yaz, {YEAR} yorumunu arkadaşına gönder' çağrısı)",
   "hashtags": ["#{sign['name'].lower()}burcu", "#{YEAR}burcyorumlari", "... toplam 12-16 etiket"]
@@ -201,10 +199,18 @@ def build_content(sign_key: str) -> dict:
     from zodiac import get_sign
     from services.content import unwrap_text  # noqa: F401 (JSON zaten)
     sign = get_sign(sign_key)
-    raw, provider = call_llm_with_fallback(_prompt(sign), max_tokens=1800)
-    data = parse_llm_json(raw)
-    segs = [s for s in data.get("segments", []) if s.get("narration")]
-    if len(segs) < 5:
+    # Kısa video (~40 sn) = düşük HeyGen maliyeti: uzun gelirse yeniden iste
+    limit = int(os.environ.get("YEARLY_MAX_WORDS", "80"))
+    for _ in range(3):
+        raw, provider = call_llm_with_fallback(_prompt(sign), max_tokens=1800)
+        data = parse_llm_json(raw)
+        segs = [s for s in data.get("segments", []) if s.get("narration")]
+        words = sum(len(s["narration"].split()) for s in segs)
+        if len(segs) >= 4 and words <= limit:
+            break
+        log.warning(f"2027 {sign_key} metni uygun değil ({len(segs)} bölüm, "
+                    f"{words} kelime), tekrar")
+    if len(segs) < 4:
         raise RuntimeError("Yıllık yorum metni eksik geldi")
     try:
         from services.tr_spell import fix_turkish
@@ -213,9 +219,8 @@ def build_content(sign_key: str) -> dict:
             s["narration"] = t or s["narration"]
     except Exception as e:
         log.warning(f"İmla kontrolü atlandı: {e}")
-    outro = (f"{sign['name']}, {YEAR} senin yılın olsun! Bu yorumu bir "
-             f"{sign['name']} arkadaşına gönder, yarın akşam yeni burçta "
-             f"buluşalım.")
+    outro = (f"{sign['name']}, {YEAR} senin yılın olsun! Bu videoyu bir "
+             f"{sign['name']} arkadaşına gönder.")
     segs.append({"section": "kapanis", "label": "", "caption": "",
                  "narration": outro})
     title = (data.get("title") or f"{sign['name']} Burcu {YEAR} Yorumu").strip()
