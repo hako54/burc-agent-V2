@@ -179,7 +179,44 @@ def _looks_like_name(comment: str) -> bool:
     words = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû]{2,20}", t)
     if not 1 <= len(words) <= 2:
         return False
-    return not any(tr_lower(w) in _NOT_NAMES for w in words)
+    return not any(tr_lower(w) in _NOT_NAMES or _is_wish_word(w)
+                   for w in words)
+
+
+# Manifest/dua yorumlarının yazım hatalı ya da Türkmence/Azerice hâlleri
+# ("Aldym", "Aldm", "Aaldımm", "Kabull", "Aminn") isim sanılmasın
+_WISH_WORDS = {"aldim", "aldik", "aldm", "alldim", "aldimm", "kabul",
+               "kabulettim", "ettim", "edildi", "amin", "amen", "amiin",
+               "insallah", "insalah", "inshallah", "muhurledim", "muhurlendi",
+               "sukur", "sukurler", "tesekkur", "tesekkurler", "tamam",
+               "geliyor", "gelsin", "olsun", "bereket", "bereketli", "inanyorum",
+               "inaniyorum", "aldimkabulettim", "aldikabulettim"}
+
+
+def _is_wish_word(word: str) -> bool:
+    import re
+    from services.tr_locale import tr_lower
+    w = tr_lower(word).translate(_ASCII).replace("y", "i")
+    w = re.sub(r"(.)\1+", r"\1", w)            # "aminnn" → "amin"
+    if w in _WISH_WORDS or re.sub(r"(.)\1+", r"\1", w) in {
+            re.sub(r"(.)\1+", r"\1", x) for x in _WISH_WORDS}:
+        return True
+    # tek harf hatası ("aldum", "aldmi"); amin/kabul hariç: Amine, Kabil isim
+    for x in ("aldim", "insallah", "muhurledim"):
+        if len(w) >= 4 and _edit1(w, x):
+            return True
+    return False
+
+
+def _edit1(a: str, b: str) -> bool:
+    """En fazla bir harf farkı (ekleme/silme/değiştirme)."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    i = 0
+    while i < min(len(a), len(b)) and a[i] == b[i]:
+        i += 1
+    return (a[i + 1:] == b[i + 1:] or a[i:] == b[i + 1:]
+            or a[i + 1:] == b[i:])
 
 
 def _general_reply(comment: str) -> str:
