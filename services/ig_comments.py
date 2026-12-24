@@ -429,6 +429,20 @@ def process_comments() -> dict:
     return {"replied": replied, "skipped": skipped}
 
 
+def _my_replies(cs: list, my_name: str) -> dict:
+    """{yorum_id: [bizim cevap metinleri]}. Instagram artık yorum yapanın
+    kullanıcı adını çoğu zaman boş döndürüyor ve cevapları düz listede
+    veriyor; cevaplar parent_id ile de eşlenir."""
+    out = {}
+    for c in cs:
+        if c.get("username") == my_name and c.get("parent_id"):
+            out.setdefault(c["parent_id"], []).append(c.get("text", ""))
+        for r in (c.get("replies") or {}).get("data", []):
+            if r.get("username") == my_name:
+                out.setdefault(c["id"], []).append(r.get("text", ""))
+    return out
+
+
 def overview(days: int = 3) -> list:
     """Son gönderilerdeki yorumlar ve cevap durumu (kontrol için)."""
     from services import instagram
@@ -444,19 +458,22 @@ def overview(days: int = 3) -> list:
         ts = datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z")
         if ts < since:
             continue
-        cs = _all_comments(instagram, m["id"], "id,text,username,timestamp,replies{id,username,text}")
+        cs = _all_comments(instagram, m["id"], "id,text,username,timestamp,"
+                           "parent_id,replies{id,username,text}")
+        mine = _my_replies(cs, my_name)
         for c in cs:
-            reps = (c.get("replies") or {}).get("data", [])
+            if c.get("username") == my_name and c.get("parent_id"):
+                continue  # cevaplarımız ayrı satır olmasın
+            reps = mine.get(c["id"], [])
             out.append({
                 "id": c["id"], "media_id": m["id"],
                 "post": (m.get("caption") or "")[:40],
+                "time": c.get("timestamp"),
                 "user": c.get("username"), "text": (c.get("text") or "")[:120],
                 "mine": c.get("username") == my_name,
                 "processed": c["id"] in done,
-                "my_reply_id": next((r.get("id") for r in reps
-                                     if r.get("username") == my_name), None),
-                "my_reply": next((r.get("text", "")[:160] for r in reps
-                                  if r.get("username") == my_name), None),
+                "my_reply": " || ".join(t[:160] for t in reps) or None,
+                "dm": any("DM" in t for t in reps),
                 "type": ("burç" if _sign_in(c.get("text", "")) else "?")})
     return out
 
@@ -478,7 +495,9 @@ def resend_missed_dms(days: int = 7, dry_run: bool = False) -> list:
         if datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z") < since:
             continue
         cs = _all_comments(instagram, m["id"],
-                           "id,text,username,timestamp,replies{id,username,text}")
+                           "id,text,username,timestamp,parent_id,"
+                           "replies{id,username,text}")
+        my_reps = _my_replies(cs, my_name)
         for c in cs:
             cid, ctext = c["id"], c.get("text", "")
             if c.get("username") == my_name or cid in sent_set:
@@ -492,9 +511,7 @@ def resend_missed_dms(days: int = 7, dry_run: bool = False) -> list:
             key = _sign_in(ctext)
             if not key:
                 continue
-            reps = (c.get("replies") or {}).get("data", [])
-            mine = [r.get("text", "") for r in reps
-                    if r.get("username") == my_name]
+            mine = my_reps.get(cid, [])
             if any("DM" in r for r in mine):
                 continue  # DM zaten gitmiş
             item = {"id": cid, "user": c.get("username"), "text": ctext[:80],
