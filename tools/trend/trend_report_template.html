@@ -51,6 +51,18 @@
   .kv { display:flex; justify-content:space-between; gap:6px; font-size:11px; color:var(--muted); } .kv b { color:var(--text); }
   .kv.miss b { color:var(--accent); }
   .tr { display:inline-block; font-size:11px; font-weight:700; border-radius:10px; padding:1px 8px; color:#fff; margin-top:3px; }
+  .tr.al { background:#b3261e; cursor:help; }
+  .sp { display:flex; align-items:center; gap:6px; margin:4px 0 2px; } .spk { display:block; }
+  .alrt { margin-top:4px; font-size:11px; color:#b3261e; font-weight:600; }
+  td.al { color:#b3261e; font-size:11px; font-weight:600; }
+  #alerts { padding:12px 20px 0; }
+  .alw { border:2px solid var(--accent); border-radius:8px; overflow:hidden; }
+  .alw h4 { background:var(--accent); color:#fff; padding:8px 12px; font-size:14px; display:flex; justify-content:space-between; align-items:center; }
+  .alw h4 button, .alw.min button { background:#fff; color:var(--accent); border:0; border-radius:5px; padding:3px 10px; font-weight:700; cursor:pointer; font-size:12px; }
+  .alw.min { border:0; } .alw.min button { border:1px solid var(--accent); }
+  .alw p { padding:6px 12px 0; font-size:12px; color:var(--muted); }
+  .alw table.sum th { background:#7a1f1f; }
+  @media print { #alerts button { display:none; } }
   .tr.up { background:var(--ok); } .tr.down { background:var(--accent); } .tr.eq { background:#7a7f8c; } .tr.new { background:#2f6fd0; } .tr.gone { background:#555; }
   table.wk { width:100%; border-collapse:collapse; font-size:11px; border-top:1px solid var(--line); }
   table.wk th, table.wk td { padding:3px 4px; text-align:right; border-bottom:1px solid #eef1f6; white-space:nowrap; }
@@ -88,13 +100,16 @@
   <span id="filters" style="display:contents"></span>
   <label class="ctl">Değişim <select id="trend">
     <option value="">Tümü</option><option value="up">İyileşen</option><option value="down">Kötüleşen</option>
-    <option value="eq">Aynı kalan</option><option value="new">Yeni gelen</option><option value="gone">Son haftada yok</option></select></label>
+    <option value="eq">Aynı kalan</option><option value="new">Yeni gelen</option><option value="gone">Son haftada yok</option><option value="alert">⚠ Uyarılı</option></select></label>
   <label class="ctl">TR Sipariş ≥ <input type="number" id="trMin" min="0" step="100" placeholder="—"></label>
   <label class="ctl">YD Sipariş ≥ <input type="number" id="ydMin" min="0" step="100" placeholder="—"></label>
+  <label class="ctl" title="Stok yeterliliği bu kadar hafta ya da altındaysa kırmızı / uyarı">Az stok ≤ <input type="number" id="stokT" min="0" step="0.5" value="2"> hf</label>
+  <label class="ctl" title="(TR+YD sipariş) / haftalık satış bu kadar hafta ya da altındaysa ve ürün Çok İyi/İyi ise uyarı">Düşük sipariş ≤ <input type="number" id="sipT" min="0" step="0.5" value="4"> hf</label>
   <span class="ctl"><input type="search" id="q" placeholder="Model adı / option kod ara…" autocomplete="off"><span id="qn"></span></span>
   <button class="pr" onclick="window.print()">PDF olarak kaydet / Yazdır</button>
 </div>
 <nav class="tabs" id="tabs"><button type="button" data-v="kart" class="on">Kartlar</button><button type="button" data-v="tablo">Tablo</button><button type="button" data-v="ozet">Özet</button></nav>
+<div id="alerts"></div>
 <div class="stats" id="stats"></div>
 <main id="main"></main>
 
@@ -140,8 +155,42 @@ for (const o of DATA) {
   }
   const fs = o.w[o.fi] ? o.w[o.fi].a : null, ls = o.w[o.li] ? o.w[o.li].a : null;
   o.dsat = fs != null && ls != null && o.fi !== o.li ? ls - fs : null;
+  // 1) Üst üste kötüleşme: görüldüğü haftalar sırasında, son haftaya kadar kesintisiz kötüleşen geçiş sayısı
+  const seq = o.w.filter(Boolean).map(x => DORD[x.d] ?? null).filter(v => v != null);
+  let st = 0; if (last) for (let i = seq.length - 1; i > 0 && seq[i] > seq[i - 1]; i--) st++;
+  o.streak = st;
+  o.fall = !!last && (last.d === 'Kötü' || last.d === 'Çok Kötü') && o.w.slice(0, -1).some(x => x && (x.d === 'Çok İyi' || x.d === 'İyi'));
+  // 2) Stok yeterliliği (hafta) = son stok / son haftalık satış
+  o.wos = !last ? null : last.a > 0 ? (last.s || 0) / last.a : (last.s > 0 ? Infinity : null);
+  // 3) Sipariş-satış dengesi (hafta) = (TR + YD sipariş) / son haftalık satış
+  o.ord = o.ltr == null && o.lyd == null ? null : (o.ltr || 0) + (o.lyd || 0);
+  o.ordr = !last || o.ord == null ? null : last.a > 0 ? o.ord / last.a : (o.ord > 0 ? Infinity : null);
+  o.good = !!last && (last.d === 'Çok İyi' || last.d === 'İyi');
 }
 const TREND_TXT = {up: '▲ İyileşti', down: '▼ Kötüleşti', eq: '= Aynı', new: '★ Yeni', gone: '× Son haftada yok'};
+// Uyarılar (eşikler raporda değiştirilebilir)
+let STOKT = 2, SIPT = 4;
+function alertsOf(o) {
+  const a = [];
+  if (o.streak >= 2) a.push(`${o.streak} hafta üst üste kötüleşti`);
+  if (o.fall) a.push('Çok İyi/İyi iken Kötü/Çok Kötü\'ye düştü');
+  if (o.good && o.wos != null && o.wos <= STOKT) a.push(`Satışı iyi, stok ${fmt(o.wos, 1)} hafta`);
+  if (o.good && o.ordr != null && o.ordr <= SIPT) a.push(`Satışı iyi, sipariş ${fmt(o.ordr, 1)} hafta`);
+  return a;
+}
+function computeAlerts() { DATA.forEach(o => { o.alerts = alertsOf(o); }); }
+computeAlerts();
+const wk = v => v == null ? '-' : v === Infinity ? '∞' : fmt(v, 1);
+// 4) Mini satış grafiği (SVG çizgi; boş haftalar atlanır)
+function spark(o, w = 110, h = 28) {
+  const pts = o.w.map((x, i) => x && x.a != null ? [i, x.a] : null).filter(Boolean);
+  if (pts.length < 2) return '<span class="mut">—</span>';
+  const max = Math.max(...pts.map(p => p[1]), 1), dx = NW > 1 ? (w - 6) / (NW - 1) : 0;
+  const xy = pts.map(([i, v]) => [3 + i * dx, h - 4 - (v / max) * (h - 8)]);
+  const col = pts[pts.length - 1][1] >= pts[0][1] ? '#0f7b3f' : '#e30613';
+  return `<svg class="spk" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-label="Satış trendi"><polyline fill="none" stroke="${col}" stroke-width="2" points="${xy.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}"/>` +
+    xy.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2" fill="${col}"/>`).join('') + '</svg>';
+}
 
 // ── Filtreler (açılır listeler; Klasman seçili Buyer + Merch'e göre daralır) ──
 const DIMS = [['buyer', 'Buyer Grup'], ['merch_alt_grup', 'Merch Alt Grup'], ['klasman', 'Klasman'], ['line', 'Line'],
@@ -197,8 +246,11 @@ document.getElementById('q').addEventListener('input', e => { clearTimeout(qt); 
 document.getElementById('trend').onchange = e => { TREND = e.target.value; LIMIT = 300; render(); };
 document.getElementById('trMin').oninput = e => { TRMIN = e.target.value === '' ? null : +e.target.value; render(); };
 document.getElementById('ydMin').oninput = e => { YDMIN = e.target.value === '' ? null : +e.target.value; render(); };
+document.getElementById('stokT').oninput = e => { STOKT = +e.target.value || 0; computeAlerts(); render(); };
+document.getElementById('sipT').oninput = e => { SIPT = +e.target.value || 0; computeAlerts(); render(); };
 const passQ = o => !QTOK.length || (o._q || (o._q = fold(`${o.urun_ad || ''} ${o.option_kod} ${o.option_kod.replace(/[^0-9a-z]/gi, '')} ${o.renk || ''}`)), QTOK.every(t => o._q.includes(t)));
-const shownRows = () => DATA.filter(o => DIMS.every(([k]) => ON(k, o)) && passQ(o) && (!TREND || o.tr_ === TREND) &&
+const shownRows = () => DATA.filter(o => DIMS.every(([k]) => ON(k, o)) && passQ(o) &&
+  (!TREND || (TREND === 'alert' ? o.alerts.length > 0 : o.tr_ === TREND)) &&
   (TRMIN == null || (o.ltr || 0) >= TRMIN) && (YDMIN == null || (o.lyd || 0) >= YDMIN));
 
 // ── Görsel ──
@@ -227,9 +279,12 @@ function card(o) {
       <a class="img" href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${imgTag(o)}</a>
       <div class="info"><a class="code" href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${esc(o.option_kod)}</a>
         <div class="name">${esc(o.urun_ad || '')}</div><div class="mut">${esc(o.renk || '')}${o.line ? ' · Line ' + esc(o.line) : ''} · ${esc(o.cluster || '-')}</div>
-        <span class="tr ${o.tr_}">${TREND_TXT[o.tr_]}</span>
-        <div class="kv" style="margin-top:4px"><span>TR Sipariş</span><b>${fmt(o.ltr)}</b></div>
-        <div class="kv"><span>YD Sipariş</span><b>${fmt(o.lyd)}</b></div>${rng}
+        <span class="tr ${o.tr_}">${TREND_TXT[o.tr_]}</span>${o.alerts.length ? ` <span class="tr al" title="${esc(o.alerts.join(' · '))}">⚠ ${o.alerts.length}</span>` : ''}
+        <div class="sp">${spark(o)}<span class="mut">satış</span></div>
+        <div class="kv"><span>TR / YD Sipariş</span><b>${fmt(o.ltr)} / ${fmt(o.lyd)}</b></div>
+        <div class="kv"><span>Stok yeterliliği</span><b class="${o.wos != null && o.wos <= STOKT ? 'red' : ''}">${wk(o.wos)} hf</b></div>
+        <div class="kv"><span>Sipariş / satış</span><b class="${o.good && o.ordr != null && o.ordr <= SIPT ? 'red' : ''}">${wk(o.ordr)} hf</b></div>${rng}
+        ${o.alerts.length ? `<div class="alrt">${o.alerts.map(a => `<div>⚠ ${esc(a)}</div>`).join('')}</div>` : ''}
       </div></div>
     <div class="wkw"><table class="wk"><tr><th>Hafta</th>${WEEKS.map(w => `<th>${esc(w.kisa)}</th>`).join('')}</tr>
       ${row('Durum', x => dz(x.d))}${row('Satış', x => fmt(x.a))}${row('Stok', x => fmt(x.s))}${row('Devir', x => fmt(x.v, 2))}${row('İndirim', x => indS(x.i))}
@@ -258,11 +313,13 @@ function tcols() {
     ['klasman', 'Klasman', 0, 'wrap'], ['cluster', 'Cluster'], ['ltr', 'TR Sipariş', 1], ['lyd', 'YD Sipariş', 1], ['tr_', 'Değişim']];
   WEEKS.forEach((w, i) => { c.push([`w${i}d`, `${w.kisa} Durum`, 0, '', i]); c.push([`w${i}a`, `${w.kisa} Satış`, 1, '', i]); });
   c.push(['dsat', 'Satış Değişimi', 1]);
+  c.push(['spark', 'Satış Trendi'], ['wos', 'Stok Yeterliliği (hf)', 1], ['ordr', 'Sipariş / Satış (hf)', 1], ['alerts', 'Uyarı']);
   return c;
 }
 function tval(o, k) {
   const m = /^w(\d+)([da])$/.exec(k);
   if (m) { const x = o.w[+m[1]]; return x ? (m[2] === 'd' ? x.d : x.a) : null; }
+  if (k === 'alerts') return o.alerts.join(' · ');
   return o[k];
 }
 function renderTable(rows) {
@@ -273,14 +330,16 @@ function renderTable(rows) {
       const x = tval(a, TSORT.k), y = tval(b, TSORT.k);
       if (/d$/.test(TSORT.k) && /^w\d/.test(TSORT.k) || TSORT.k === 'ld') return ((DORD[x] ?? 99) - (DORD[y] ?? 99)) * TSORT.dir;
       if (TSORT.k === 'tr_') return (['up', 'new', 'eq', 'down', 'gone'].indexOf(x) - ['up', 'new', 'eq', 'down', 'gone'].indexOf(y)) * TSORT.dir;
-      if (c && c[2]) return ((x ?? -Infinity) - (y ?? -Infinity)) * TSORT.dir;
+      if (TSORT.k === 'alerts') return (a.alerts.length - b.alerts.length) * TSORT.dir;
+      const nv = v => v == null ? -1e12 : v === Infinity ? 1e12 : v;
+      if (c && c[2]) return (nv(x) - nv(y)) * TSORT.dir;
       return String(x || '').localeCompare(String(y || ''), 'tr') * TSORT.dir;
     });
   } else rows.sort((a, b) => a.merch_alt_grup.localeCompare(b.merch_alt_grup, 'tr') || a.klasman.localeCompare(b.klasman, 'tr') ||
     (DORD[a.ld] ?? 99) - (DORD[b.ld] ?? 99) || (b.lsat || 0) - (a.lsat || 0));
   TROWS = rows;
   const part = rows.slice(0, Math.max(LIMIT, 500));
-  const head = cols.map(([k, l, n, , wi]) => `<th class="${n ? 'num' : ''}${wi != null ? ' wkh' : ''}" ${k !== 'img' ? `data-sort="${k}"` : ''}>${esc(l)}${TSORT && TSORT.k === k ? (TSORT.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  const head = cols.map(([k, l, n, , wi]) => `<th class="${n ? 'num' : ''}${wi != null ? ' wkh' : ''}" ${k !== 'img' && k !== 'spark' ? `data-sort="${k}"` : ''}>${esc(l)}${TSORT && TSORT.k === k ? (TSORT.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
   const body = part.map(o => '<tr>' + cols.map(([k, , n, cls]) => {
     if (k === 'img') return `<td class="th"><a href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${imgTag(o)}</a></td>`;
     if (k === 'option_kod') return `<td><a class="code" href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${esc(o.option_kod)}</a></td>`;
@@ -288,6 +347,10 @@ function renderTable(rows) {
     const v = tval(o, k);
     if (/^w\d+d$/.test(k)) return `<td>${v ? dz(v) : '<span class="mut">—</span>'}</td>`;
     if (k === 'dsat') return `<td class="num ${v < 0 ? 'red' : ''}">${v == null ? '-' : (v > 0 ? '+' : '') + fmt(v)}</td>`;
+    if (k === 'spark') return `<td>${spark(o, 90, 24)}</td>`;
+    if (k === 'wos') return `<td class="num ${v != null && v <= STOKT ? 'red' : ''}">${wk(v)}</td>`;
+    if (k === 'ordr') return `<td class="num ${o.good && v != null && v <= SIPT ? 'red' : ''}">${wk(v)}</td>`;
+    if (k === 'alerts') return `<td class="wrap al">${o.alerts.map(esc).join('<br>')}</td>`;
     return `<td class="${n ? 'num' : ''} ${cls || ''}">${n ? fmt(v) : esc(v || '-')}</td>`;
   }).join('') + '</tr>').join('');
   document.getElementById('main').innerHTML =
@@ -327,17 +390,47 @@ function renderSummary(rows) {
   document.getElementById('main').innerHTML = matrix + weekRatioTable(rows, 'buyer', 'Buyer Grup › hafta') + weekRatioTable(rows, 'klasman', 'Klasman › hafta');
 }
 
+// Uyarı listesi: filtreye uyan uyarılı ürünler (Kartlar ve Tablo'da en üstte)
+let ALERT_ALL = false, ALERT_HIDE = false;
+function renderAlerts(rows) {
+  const el = document.getElementById('alerts');
+  // Önem sırası: kötüye düşen > üst üste kötüleşen > stok / sipariş uyarısı; sonra son satış
+  const sev = o => (o.fall ? 4 : 0) + (o.streak >= 2 ? 2 + o.streak / 10 : 0) + (o.alerts.length - (o.fall ? 1 : 0) - (o.streak >= 2 ? 1 : 0)) * 0.5;
+  const list = rows.filter(o => o.alerts.length).sort((a, b) => sev(b) - sev(a) || (b.lsat || 0) - (a.lsat || 0));
+  if (!list.length || VIEW === 'ozet') { el.innerHTML = ''; return; }
+  if (ALERT_HIDE) { el.innerHTML = `<div class="alw min"><button type="button" id="alShow">⚠ ${fmt(list.length)} uyarılı ürün — göster</button></div>`; return; }
+  const part = ALERT_ALL ? list : list.slice(0, 10);
+  el.innerHTML = `<div class="alw"><h4><span>⚠ Uyarı listesi: ${fmt(list.length)} ürün</span><button type="button" id="alHide">✕ Gizle</button></h4>
+    <p>Üst üste 2+ hafta kötüleşen · Çok İyi/İyi iken Kötü/Çok Kötü'ye düşen · satışı iyi ama stoğu ≤ ${fmt(STOKT, 1)} hafta ya da siparişi ≤ ${fmt(SIPT, 1)} hafta</p>
+    <div class="tblw"><table class="sum"><thead><tr><th>Option Kod</th><th>Ürün Ad</th><th>Klasman</th><th>Cluster</th><th>Durum geçmişi</th><th>Satış trendi</th>
+      <th class="num">Son satış</th><th class="num">Stok yet. (hf)</th><th class="num">Sipariş/satış (hf)</th><th>Uyarı</th></tr></thead><tbody>` +
+    part.map(o => `<tr><td><a class="code" href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${esc(o.option_kod)}</a></td>
+      <td class="wrap">${esc(o.urun_ad || '')}</td><td class="wrap">${esc(o.klasman)}</td><td>${esc(o.cluster || '-')}</td>
+      <td>${o.w.map(x => x ? dz(x.d) : '<span class="mut">—</span>').join(' ')}</td><td>${spark(o, 90, 24)}</td>
+      <td class="num">${fmt(o.lsat)}</td><td class="num ${o.wos != null && o.wos <= STOKT ? 'red' : ''}">${wk(o.wos)}</td>
+      <td class="num ${o.good && o.ordr != null && o.ordr <= SIPT ? 'red' : ''}">${wk(o.ordr)}</td><td class="wrap al">${o.alerts.map(esc).join('<br>')}</td></tr>`).join('') +
+    '</tbody></table></div>' + (list.length > 10 ? `<p class="more"><button type="button" id="alAll">${ALERT_ALL ? 'İlk 10\'u göster' : `Tümünü göster (${fmt(list.length)})`}</button></p>` : '') + '</div>';
+}
+document.getElementById('alerts').addEventListener('click', e => {
+  if (e.target.id === 'alHide') ALERT_HIDE = true; else if (e.target.id === 'alShow') ALERT_HIDE = false;
+  else if (e.target.id === 'alAll') ALERT_ALL = !ALERT_ALL; else return;
+  render();
+});
+
 function renderStats(rows) {
   const c = {up: 0, down: 0, eq: 0, new: 0, gone: 0}; rows.forEach(o => c[o.tr_]++);
   document.getElementById('stats').innerHTML = `<div class="stat"><b>${fmt(rows.length)}</b><span>Ürün</span></div>` +
     [['up', 'İyileşen', '#0f7b3f'], ['down', 'Kötüleşen', '#e30613'], ['eq', 'Aynı kalan', '#7a7f8c'], ['new', 'Yeni gelen', '#2f6fd0'], ['gone', 'Son haftada yok', '#555']]
       .map(([k, l, col]) => `<div class="stat" style="border-color:${col}"><b>${fmt(c[k])}</b><span>${l}</span></div>`).join('') +
+    `<div class="stat" style="border-color:#e30613"><b>${fmt(rows.filter(o => o.alerts.length).length)}</b><span>⚠ Uyarılı</span></div>` +
+    `<div class="stat" style="border-color:#d9a400"><b>${fmt(rows.filter(o => o.wos != null && o.wos <= STOKT).length)}</b><span>Stok ≤ ${fmt(STOKT, 1)} hafta</span></div>` +
     `<div class="stat"><b>${fmt(rows.reduce((s, o) => s + (o.lsat || 0), 0))}</b><span>Son hafta satış</span></div>`;
 }
 function render() {
   const rows = shownRows();
   document.getElementById('qn').textContent = QTOK.length ? `${fmt(rows.length)} sonuç` : '';
   renderStats(rows);
+  renderAlerts(rows);
   if (VIEW === 'kart') renderCards(rows); else if (VIEW === 'tablo') renderTable(rows); else renderSummary(rows);
 }
 document.getElementById('tabs').addEventListener('click', e => {
@@ -352,9 +445,10 @@ document.getElementById('main').addEventListener('click', e => {
     TSORT = TSORT && TSORT.k === k ? {k, dir: -TSORT.dir} : {k, dir: c && c[2] ? -1 : 1}; render(); return; }
   if (e.target.id === 'more') { LIMIT = Infinity; render(); return; }
   if (e.target.id === 'csv') {
-    const cols = tcols().filter(c => c[0] !== 'img');
+    const cols = tcols().filter(c => c[0] !== 'img' && c[0] !== 'spark');
     const cell = v => { v = String(v ?? ''); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    const val = (o, k) => { const v = k === 'tr_' ? TREND_TXT[o.tr_] : tval(o, k); return typeof v === 'number' ? String(v).replace('.', ',') : v; };
+    const val = (o, k) => { const v = k === 'tr_' ? TREND_TXT[o.tr_] : tval(o, k);
+      return v === Infinity ? '∞' : typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : v; };
     const lines = [cols.map(c => c[1]).join(';')].concat(TROWS.map(o => cols.map(([k]) => cell(val(o, k))).join(';')));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv'}));

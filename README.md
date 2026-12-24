@@ -296,5 +296,10 @@ altındadır (okuma kodu `_core.js` kopyadır), ikisi ayrı ayrı değiştirileb
   Çok İyi + İyi oranı (Minimum Mağaza hariç)
 - Filtreler: Buyer Grup, Merch Alt Grup, Klasman, Line, Cluster, son hafta Durum,
   değişim, TR Sipariş ≥, YD Sipariş ≥, model adı / option kod arama
+- Uyarı listesi (en üstte): üst üste 2+ hafta kötüleşen, Çok İyi/İyi iken Kötü/Çok
+  Kötü'ye düşen, satışı iyi ama stoğu ya da siparişi az olan ürünler
+- Stok yeterliliği (hafta) = son stok / son haftalık satış; sipariş / satış (hafta) =
+  (TR + YD sipariş) / son haftalık satış; eşikler raporda değiştirilebilir (2 / 4 hf)
+- Kartlarda ve tabloda mini satış grafiği
 
 Yeniden üretmek: `python tools/trend/build_trend.py`
