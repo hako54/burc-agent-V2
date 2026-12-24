@@ -44,6 +44,14 @@
   .dim label.all { font-weight:600; border-bottom:1px solid var(--line); padding-bottom:4px; margin-bottom:3px; }
   .empty { color:var(--muted); font-size:13px; padding:14px 0; }
   .row { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
+  .lc { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:700px) { .lc { grid-template-columns:1fr; } }
+  .lc .box { border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .lc .box h3 { font-size:13px; margin-bottom:6px; display:flex; justify-content:space-between; }
+  .lc .box h3 small { color:var(--muted); font-weight:400; }
+  .lc .opts { max-height:220px; overflow:auto; font-size:13px; display:flex; flex-direction:column; gap:2px; }
+  .lc label { display:flex; gap:6px; align-items:center; cursor:pointer; } .lc label[hidden] { display:none; }
+  .lc input[type=search] { width:100%; padding:5px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; margin-bottom:6px; }
   .opt { font-size:13px; display:flex; gap:6px; align-items:center; cursor:pointer; }
   .opt select, .opt input[type=number] { font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:6px; }
   .opt input[type=number] { width:80px; }
@@ -85,6 +93,12 @@
       <label class="opt"><input type="checkbox" id="onlySel">Rapora sadece seçili ürünleri koy (daha küçük ve hızlı dosya)</label>
       <span id="count"></span>
     </div>
+  </div>
+
+  <div class="panel">
+    <h2>3 · Liste sütunları</h2>
+    <p class="hint">Rapordaki <b>Liste</b> sekmesinde gösterilecek bilgiler. Excel'deki herhangi bir sütunu da ekleyebilirsiniz; seçimler bu bilgisayarda hatırlanır.</p>
+    <div id="listCols"><div class="empty">Haftalık Excel okununca sütunlar burada listelenir.</div></div>
   </div>
 
   <div class="panel row">
@@ -228,7 +242,10 @@ function readWeekly(wb) {
     if (!kod) continue;
     const img = imgOf(r, rng.s.r + i);
     if (!img) noImg++;
+    // Renk kodu: "Renk Kod" sütunu, yoksa option kodun tireden sonraki kısmı (W6AT82Z8-CVL → CVL)
+    const rk = oc.r >= 0 ? str(r[oc.r]) : (/-([0-9A-Za-z]+)$/.exec(kod) || [])[1] || (kod.length === 11 && !/-/.test(kod) ? kod.slice(8) : '');
     items.push({
+      _row: r, renk_kod: rk,
       img, option_kod: kod, urun_ad: str(g('urun_ad')),
       renk: str(g('renk')), durum: str(g('durum')), cluster: str(g('cluster')),
       buyer: bi < 0 ? '' : str(r[bi]),
@@ -244,7 +261,8 @@ function readWeekly(wb) {
   const LBL = Object.fromEntries(FIELDS.map(([k, l]) => [k, l]));
   const eksik = ['resim', 'urun_ad', 'renk', 'stok', 'satis', 'devir', 'indirim', 'cluster', 'merch_alt_grup', 'klasman']
     .filter(k => idx[k] === null).map(k => LBL[k]).concat(bi < 0 ? [BUYER_COL] : []);
-  items.diag = {eksik, noImg, basliklar: (rows[hi] || []).filter(Boolean).map(String)};
+  items.diag = {eksik, noImg, basliklar: (rows[hi] || []).filter(Boolean).map(String),
+                cols: (rows[hi] || []).map(x => x == null ? '' : String(x).trim())};
   return items;
 }
 
@@ -521,6 +539,7 @@ function onResult(r) {
   RESULT = r;
   initSelections();
   renderDims();
+  renderListCols();
   showDiag(r.diag, r.data.length);
   if (!busy) status(`Hazır: ${r.data.length.toLocaleString('tr-TR')} satır` +
     (r.hasRange ? ` · ${r.warnings.length} RANGE uyarısı` : ' · RANGE dosyası eklenmedi') +
@@ -568,9 +587,55 @@ function setupDrop(id, kind) {
 setupDrop('dropW', 'weekly');
 setupDrop('dropR', 'range');
 
+// ── Liste sütunları: hazır alanlar + Excel'den ek sütunlar (hatırlanır) ──
+const LIST_STD = [['option_kod', 'Option Kod'], ['klasman', 'Klasman'], ['urun_ad', 'Ürün Ad'], ['renk', 'Renk Ad'],
+  ['renk_kod', 'Renk Kod'], ['durum', 'Durum'], ['cluster', 'Cluster'], ['buyer', 'Buyer Grup'], ['merch_alt_grup', 'Merch Alt Grup'],
+  ['stok', 'Gün Sonu Reyon Stok Ort.'], ['satis', 'Satış Adet'], ['devir', 'Devir Hızı'], ['indirim', 'İndirim Oranı'],
+  ['kumas', 'Kumaş'], ['bitim', 'Bitim İşlemi'], ['paca', 'Paça Detayı'], ['yaka', 'Yaka Tipi']];
+let LISTSEL = {std: ['klasman', 'urun_ad', 'renk', 'renk_kod', 'durum', 'cluster'], extra: []};
+try { Object.assign(LISTSEL, JSON.parse(localStorage.getItem('merchToolListe_v1') || '{}')); } catch (e) {}
+const saveList = () => { try { localStorage.setItem('merchToolListe_v1', JSON.stringify(LISTSEL)); } catch (e) {} };
+function renderListCols() {
+  const cols = [...new Set(((RESULT && RESULT.diag && RESULT.diag.cols) || []).filter(Boolean))];
+  $('listCols').innerHTML = `<div class="lc">
+    <div class="box"><h3>Hazır bilgiler <small>${LIST_STD.length}</small></h3><div class="opts">` +
+      LIST_STD.map(([k, l]) => `<label><input type="checkbox" data-ls="${k}" ${LISTSEL.std.includes(k) ? 'checked' : ''}>${escHtml(l)}</label>`).join('') +
+    `</div></div>
+    <div class="box"><h3>Excel'den ek sütun <small>${cols.length} sütun</small></h3>
+      <input type="search" id="lcq" placeholder="Sütun ara…"><div class="opts" id="lcx">` +
+      cols.map(c => `<label data-t="${escHtml(fold(c))}"><input type="checkbox" data-lx="${escHtml(c)}" ${LISTSEL.extra.includes(c) ? 'checked' : ''}>${escHtml(c)}</label>`).join('') +
+    '</div></div></div>';
+}
+$('listCols').addEventListener('change', e => {
+  const {ls, lx} = e.target.dataset;
+  const arr = ls ? LISTSEL.std : lx != null ? LISTSEL.extra : null, v = ls || lx;
+  if (!arr) return;
+  const i = arr.indexOf(v);
+  if (e.target.checked && i < 0) arr.push(v); else if (!e.target.checked && i >= 0) arr.splice(i, 1);
+  if (ls) LISTSEL.std = LIST_STD.map(x => x[0]).filter(k => LISTSEL.std.includes(k));  // hazır sıra korunur
+  saveList();
+});
+$('listCols').addEventListener('input', e => {
+  if (e.target.id !== 'lcq') return;
+  const q = fold(e.target.value);
+  $('lcx').querySelectorAll('label').forEach(l => { l.hidden = !!q && !l.dataset.t.includes(q); });
+});
+
 // ── Rapor ──
 function buildReport() {
-  const data = onlySel ? selected() : RESULT.data;
+  // Ek sütunlar: başlık adına göre satırın ham değeri; ham satır rapora konmaz
+  const cols = (RESULT.diag && RESULT.diag.cols) || [];
+  const extra = LISTSEL.extra.filter(h => cols.includes(h)).map(h => [h, cols.indexOf(h)]);
+  const strip = o => {
+    const {_row, ...rest} = o;
+    if (extra.length && _row) {
+      const x = {};
+      for (const [h, i] of extra) { const v = _row[i]; if (v !== null && v !== undefined && v !== '') x[h] = v; }
+      rest.x = x;
+    }
+    return rest;
+  };
+  const data = (onlySel ? selected() : RESULT.data).map(strip);
   const codes = onlySel ? new Set(data.map(i => i.option_kod)) : null;
   const warnings = codes ? RESULT.warnings.filter(w => codes.has(w.option_kod)) : RESULT.warnings;
   // Açılış seçimi: bir boyutta hepsi seçiliyse filtre yok
@@ -593,6 +658,7 @@ function buildReport() {
     .replace('__HIDDEN__', '[]')
     .replace('__WARNINGS__', () => pack(warnings))
     .replace('__DEFAULT_ON__', () => js(defaultOn))
+    .replace('__LIST__', () => js({std: LISTSEL.std, extra: extra.map(e => e[0])}))
     .replace('__COLORS__', () => js(DURUM_COLORS))
     .replace('__ORDER__', () => js(DURUM_ORDER));
   return {html, name};

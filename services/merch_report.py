@@ -378,6 +378,9 @@ def read_options(xlsx_path, durumlar, buyer_gruplar=None, klasman_kelimeler=None
         items.append({
             "resim": _img_of(r, g("resim")),
             "option_kod": kod,
+            "renk_kod": (str(r[oc["r"]]).strip() if oc["r"] is not None and oc["r"] < len(r) and r[oc["r"]] not in (None, "")
+                         else (re.search(r"-([0-9A-Za-z]+)$", kod).group(1) if re.search(r"-([0-9A-Za-z]+)$", kod)
+                               else (kod[8:] if len(kod) == 11 else ""))),
             "urun_ad": str(g("urun_ad") or "").strip(),
             "renk": str(g("renk") or "").strip(),
             "durum": durum,
@@ -1091,6 +1094,11 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   table.sum td.good { color:var(--ok, #0f7b3f); }
   table.sum tr.tot td { background:var(--soft); font-weight:700; border-top:2px solid var(--brand); }
   table.sum .z { color:var(--line); }
+  .lpick { display:inline-block; margin-right:10px; }
+  .lpick .ddl small { color:var(--muted); }
+  .lpick label { display:flex; gap:5px; align-items:center; font-size:12px; cursor:pointer; white-space:nowrap; }
+  .lhint { font-size:11px; color:var(--muted); margin-top:6px; max-width:260px; }
+  table.llist td { padding:5px 10px; }
   table.plist td { vertical-align:middle; white-space:nowrap; }
   table.plist th[data-sort] { cursor:pointer; user-select:none; white-space:nowrap; }
   table.plist th[data-sort]:hover { text-decoration:underline; }
@@ -1149,7 +1157,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   <b>Gizle:</b>
   <span id="toggles" class="chk"></span>
 </div>
-<nav class="tabs" id="tabs"><button type="button" data-v="urun" class="on">Ürünler</button><button type="button" data-v="tablo">Tablo</button><button type="button" data-v="ozet">Özet</button></nav>
+<nav class="tabs" id="tabs"><button type="button" data-v="urun" class="on">Ürünler</button><button type="button" data-v="tablo">Tablo</button><button type="button" data-v="liste">Liste</button><button type="button" data-v="ozet">Özet</button></nav>
 <div id="warn"></div>
 <div class="stats" id="stats"></div>
 <main id="main"></main>
@@ -1182,6 +1190,8 @@ const FILTERS = {
 };
 // Açılışta seçili gelenler; değerlerin hiçbiri veride yoksa o grup "Tümü"
 const DEFAULT_ON = __DEFAULT_ON__;
+// Liste sekmesi sütunları: hazır alanlar (std) + araçta seçilen Excel sütunları (extra, her üründe o.x içinde)
+const LIST = __LIST__;
 const INDIRIM_ESIK = 0.2;
 // Adet eşiği: seçili alanı (stok / satış) eşiğin altında olanlar gizlenir
 const MINQ = Object.assign({on: false, alan: 'stok', deger: 400}, DEFAULT_ON._min || {});
@@ -1285,6 +1295,7 @@ function render() {
   renderStats(shown);
   renderWarn(shown);
   if (VIEW === 'tablo') { renderTable(shown); return; }
+  if (VIEW === 'liste') { renderList(shown); return; }
   const items = shown.sort((a, b) =>
     keys.map(k => a[k].localeCompare(b[k], 'tr')).find(x => x) ||
     (DURUM_ORDER[a.durum] ?? 99) - (DURUM_ORDER[b.durum] ?? 99) ||  // grup içinde önce durum etiketi
@@ -1431,6 +1442,74 @@ document.getElementById('main').addEventListener('click', e => {
   }
 });
 
+// ── Liste: sade özet liste; sütunlar raporda açılıp kapatılır, araçta Excel'den yenisi eklenir ──
+const LSTD = {option_kod: 'Option Kod', klasman: 'Klasman', urun_ad: 'Ürün Ad', renk: 'Renk Ad', renk_kod: 'Renk Kod', durum: 'Durum',
+  cluster: 'Cluster', buyer: 'Buyer Grup', merch_alt_grup: 'Merch Alt Grup', stok: 'Gün Sonu Reyon Stok Ort.', satis: 'Satış Adet',
+  devir: 'Devir Hızı', indirim: 'İndirim Oranı', kumas: 'Kumaş', bitim: 'Bitim İşlemi', paca: 'Paça Detayı', yaka: 'Yaka Tipi'};
+const LNUM = {stok: 0, satis: 0, devir: 2};
+// Seçilebilir sütunlar: veride olan hazır alanlar + ek sütunlar; açılışta LIST'tekiler açık
+const LCOLS = Object.keys(LSTD).filter(k => DATA.some(o => o[k] != null && o[k] !== '')).map(k => ({k, l: LSTD[k]}))
+  .concat((LIST.extra || []).map(h => ({k: 'x:' + h, l: h, x: h})));
+const LON = new Set((LIST.std || []).concat((LIST.extra || []).map(h => 'x:' + h)).filter(k => LCOLS.some(c => c.k === k)));
+let LSORT = null, LLIMIT = 1000, LROWS = [];
+function lval(o, c) {
+  if (c.x) return o.x ? o.x[c.x] : null;
+  if (c.k === 'indirim') return o.indirim == null ? null : '%' + fmt(o.indirim * 100, 1);
+  if (c.k in LNUM) return o[c.k] == null ? null : fmt(o[c.k], LNUM[c.k]);
+  return o[c.k];
+}
+function renderList(shown) {
+  const cols = LCOLS.filter(c => LON.has(c.k));
+  const sortV = (o, c) => c.x ? (o.x || {})[c.x] : o[c.k];
+  LROWS = shown.slice().sort(LSORT
+    ? (a, b) => {
+        const c = LCOLS.find(x => x.k === LSORT.k), x = sortV(a, c), y = sortV(b, c);
+        if (c.k === 'durum') return ((DURUM_ORDER[x] ?? 99) - (DURUM_ORDER[y] ?? 99)) * LSORT.dir;
+        if (typeof x === 'number' || typeof y === 'number') return ((x ?? -Infinity) - (y ?? -Infinity)) * LSORT.dir;
+        return String(x ?? '').localeCompare(String(y ?? ''), 'tr', {numeric: true}) * LSORT.dir;
+      }
+    : (a, b) => a.klasman.localeCompare(b.klasman, 'tr') || (DURUM_ORDER[a.durum] ?? 99) - (DURUM_ORDER[b.durum] ?? 99) ||
+                (a.urun_ad || '').localeCompare(b.urun_ad || '', 'tr') || (a.renk || '').localeCompare(b.renk || '', 'tr'));
+  const rows = LROWS.slice(0, LLIMIT);
+  const picker = `<details class="dd lpick"><summary>Sütunlar (${cols.length}/${LCOLS.length})</summary><div class="ddl">` +
+    LCOLS.map(c => `<label><input type="checkbox" data-lc="${esc(c.k)}" ${LON.has(c.k) ? 'checked' : ''}>${esc(c.l)}${c.x ? ' <small>(Excel)</small>' : ''}</label>`).join('') +
+    '<p class="lhint">Yeni bir Excel sütunu eklemek için araçta "Liste sütunları" bölümünden seçip raporu yeniden oluşturun.</p></div></details>';
+  const head = cols.map(c => `<th data-lsort="${esc(c.k)}">${esc(c.l)}${LSORT && LSORT.k === c.k ? (LSORT.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  const body = rows.map(o => '<tr>' + cols.map(c => {
+    const v = lval(o, c);
+    if (c.k === 'durum') return `<td><span class="badge st" style="background:${DURUM_COLORS[o.durum] || '#555'}">${esc(v)}</span></td>`;
+    if (c.k === 'option_kod') return `<td><a class="code" href="${esc(search(o.option_kod))}" target="_blank" rel="noopener">${esc(v)}</a></td>`;
+    const red = c.k === 'indirim' && o.indirim > INDIRIM_ESIK;
+    const num = c.k in LNUM || c.k === 'indirim' || typeof v === 'number';
+    return `<td class="${num ? 'num' : ''}${red ? ' red' : ''}">${esc(typeof v === 'number' ? fmt(v, Number.isInteger(v) ? 0 : 2) : (v ?? '-'))}</td>`;
+  }).join('') + '</tr>').join('');
+  document.getElementById('main').innerHTML =
+    `<div class="tbar"><span>${picker} ${LROWS.length.toLocaleString('tr-TR')} ürün${LROWS.length > rows.length ? ` · ilk ${rows.length} gösteriliyor` : ''}</span>
+       <button type="button" id="lcsv">Excel'e aktar (CSV)</button></div>
+     <div class="tblw"><table class="sum plist llist"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` +
+    (LROWS.length > rows.length ? `<p class="more"><button type="button" id="lall">Tümünü göster (${LROWS.length.toLocaleString('tr-TR')})</button></p>` : '');
+}
+document.getElementById('main').addEventListener('change', e => {
+  const k = e.target.dataset.lc; if (!k) return;
+  e.target.checked ? LON.add(k) : LON.delete(k);
+  const open = !!document.querySelector('.lpick[open]');
+  render();
+  if (open) document.querySelector('.lpick').open = true;
+});
+document.getElementById('main').addEventListener('click', e => {
+  const th = e.target.closest('th[data-lsort]');
+  if (th) { const k = th.dataset.lsort; LSORT = LSORT && LSORT.k === k ? {k, dir: -LSORT.dir} : {k, dir: 1}; render(); return; }
+  if (e.target.id === 'lall') { LLIMIT = Infinity; render(); return; }
+  if (e.target.id === 'lcsv') {
+    const cols = LCOLS.filter(c => LON.has(c.k));
+    const cell = v => { v = String(v ?? ''); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const lines = [cols.map(c => c.l).join(';')].concat(LROWS.map(o => cols.map(c => cell(lval(o, c))).join(';')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv'}));
+    a.download = 'merch_liste.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+});
+
 function renderStats(rows) {
   const cnt = {}; rows.forEach(i => cnt[i.durum] = (cnt[i.durum] || 0) + 1);
   document.getElementById('stats').innerHTML =
@@ -1571,7 +1650,7 @@ def render_html(items, hidden, title, subtitle, out_path, warnings=None, varsayi
         d = {k: it.get(k) for k in ("option_kod", "urun_ad", "renk", "durum", "stok",
                                      "satis", "devir", "indirim", "cluster", "kumas", "bitim",
                                      "paca", "yaka", "range_need", "range_eksik",
-                                     "merch_alt_grup", "klasman", "buyer")}
+                                     "merch_alt_grup", "klasman", "buyer", "renk_kod")}
         d["img"] = it["resim"]
         # Boş alanları yazma: binlerce satırda dosyayı belirgin küçültür
         data.append({k: v for k, v in d.items() if v not in (None, "", [])})
@@ -1589,6 +1668,7 @@ def render_html(items, hidden, title, subtitle, out_path, warnings=None, varsayi
             .replace("__HIDDEN__", js(list(hidden)))
             .replace("__WARNINGS__", pack(warnings or []))
             .replace("__DEFAULT_ON__", js(varsayilan or {}))
+            .replace("__LIST__", js({"std": ["klasman", "urun_ad", "renk", "renk_kod", "durum", "cluster"], "extra": []}))
             .replace("__COLORS__", js(DURUM_COLORS))
             .replace("__ORDER__", js(DURUM_ORDER)))
     Path(out_path).write_text(html, encoding="utf-8")
