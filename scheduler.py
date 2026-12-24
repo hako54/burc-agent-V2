@@ -336,20 +336,35 @@ def start_scheduler():
     except Exception as e:
         log.warning(f"2027 serisi zamanlanamadı: {e}")
 
-    # Haftalık sağlık kontrolü → Telegram raporu
+    # Günlük sağlık kontrolü → Telegram (pazartesi ve sorunda tam rapor)
     try:
         from services import health
         hh, hm = map(int, os.environ.get("HEALTH_TIME", "09:40").split(":"))
-        hday = os.environ.get("HEALTH_DAY", "mon")
+        hday = os.environ.get("HEALTH_DAY", "*")
         scheduler.add_job(
             health.scheduled_job,
             CronTrigger(day_of_week=hday, hour=hh, minute=hm, timezone=tz),
-            id="weekly_health", name="Haftalık sağlık kontrolü",
+            id="weekly_health", name="Günlük sağlık kontrolü",
             misfire_grace_time=6 * 3600, replace_existing=True,
         )
-        log.info(f"📅 Haftalık sağlık kontrolü: {hday} {hh:02d}:{hm:02d}")
+        log.info(f"📅 Sağlık kontrolü: {hday} {hh:02d}:{hm:02d}")
     except Exception as e:
         log.warning(f"Sağlık kontrolü zamanlanamadı: {e}")
+
+    # Gece yorum denetimi: eksik DM'leri tamamlar, yanlış kartları raporlar
+    try:
+        from services import ig_comments as _igc
+        ch, cm = map(int, os.environ.get("COMMENT_AUDIT_TIME", "23:00").split(":"))
+        scheduler.add_job(
+            _igc.nightly_audit,
+            CronTrigger(hour=ch, minute=cm, timezone=tz),
+            id="comment_audit", name="Gece yorum denetimi",
+            misfire_grace_time=3 * 3600, max_instances=1,
+            replace_existing=True,
+        )
+        log.info(f"📅 Gece yorum denetimi @ {ch:02d}:{cm:02d}")
+    except Exception as e:
+        log.warning(f"Yorum denetimi zamanlanamadı: {e}")
 
     # Gök olayları: her gün IG_ASTRO_TIME'da yarınki olaylar için Reels
     try:

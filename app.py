@@ -1404,6 +1404,15 @@ def weekend_list_preview():
     return jsonify({"status": "running"})
 
 
+@app.route("/api/instagram/comments/audit", methods=["POST"])
+def instagram_comments_audit():
+    """Gece yorum denetimini hemen arka planda çalıştırır (Telegram'a rapor)."""
+    import threading
+    from services import ig_comments
+    threading.Thread(target=ig_comments.nightly_audit, daemon=True).start()
+    return jsonify({"status": "running"})
+
+
 @app.route("/api/instagram/comments")
 def instagram_comments_overview():
     """Son günlerin yorumları ve otomatik cevap durumu."""
