@@ -663,3 +663,43 @@ def repair_replies(dry_run: bool = False) -> list:
                                message=fixed[:1000])
             log.info(f"🛠️ Bozuk cevap düzeltildi: {r['id']}")
     return out
+
+
+def nightly_audit(days: int = 2) -> dict:
+    """Her gece: burç yazıp DM almayanlara DM'i tamamlar, isim sanılmaması
+    gereken yorumlara giden kartları ve cevapsız yorumları Telegram'a
+    raporlar. Instagram aynı yoruma ikinci özel mesaja izin vermediği için
+    daha önce DM almış kimseye tekrar gitmez."""
+    rows = [c for c in overview(days) if not c["mine"]]
+    wrong = [c for c in rows if c.get("dm") and not _sign_in(c["text"])
+             and not _looks_like_name(c["text"])]
+    unreplied = [c for c in rows if not c.get("my_reply")]
+    missing = [c for c in rows if _sign_in(c["text"]) and not c.get("dm")]
+    sent = []
+    if missing:
+        try:
+            sent = [x for x in resend_missed_dms(days=days) if x.get("dm")]
+        except Exception as e:
+            log.warning(f"Eksik DM'ler tamamlanamadı: {e}")
+    res = {"comments": len(rows), "dm": sum(1 for c in rows if c.get("dm")),
+           "missing": len(missing), "fixed": len(sent),
+           "wrong": [c["text"][:40] for c in wrong],
+           "unreplied": len(unreplied)}
+    ok = not wrong and len(sent) == len(missing)
+    lines = [f"💬 <b>Gece yorum denetimi</b> (son {days * 24} saat) — "
+             + ("sorun yok ✅" if ok else "kontrol gerekli ⚠️"),
+             f"Yorum: {res['comments']} · DM giden: {res['dm']} · "
+             f"cevapsız: {res['unreplied']}"]
+    if missing:
+        lines.append(f"Burç yazıp DM almayan: {len(missing)}, tamamlanan: "
+                     f"{len(sent)} (kalanlar büyük ihtimalle zaten DM almış)")
+    if wrong:
+        lines.append("Yanlış kart gitmiş olabilir: "
+                     + ", ".join(f"“{t}”" for t in res["wrong"][:5]))
+    try:
+        from telegram_bot import send as tg_send
+        tg_send("\n".join(lines))
+    except Exception:
+        pass
+    log.info(f"💬 Gece yorum denetimi: {res}")
+    return res

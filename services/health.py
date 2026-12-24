@@ -244,7 +244,7 @@ def run() -> dict:
         _check(name, fn, out)
     problems = [x for x in out if not x[0]]
     lines = [f"{'✅' if ok else '⚠️'} <b>{n}</b>: {m}" for ok, n, m in out]
-    head = (f"🩺 <b>Haftalık sistem kontrolü</b> — "
+    head = (f"🩺 <b>Sistem kontrolü</b> — "
             + ("her şey yolunda ✅" if not problems
                else f"{len(problems)} sorun var ⚠️"))
     text = head + "\n\n" + "\n".join(lines)
@@ -253,10 +253,18 @@ def run() -> dict:
 
 
 def scheduled_job() -> None:
+    """Her sabah çalışır. Sorun yoksa tek satır; sorun varsa ya da
+    pazartesiyse tam rapor gönderir."""
     try:
         res = run()
         from telegram_bot import send as tg_send
-        tg_send(res["text"])
+        from services.tr_locale import now_local
+        full = (not res["ok"]) or now_local().weekday() == 0
+        if full:
+            tg_send(res["text"])
+        else:
+            n = len(res["checks"])
+            tg_send(f"🩺 Sistem kontrolü: her şey yolunda ✅ ({n}/{n})")
         log.info(f"🩺 Sağlık kontrolü gönderildi (sorunsuz={res['ok']})")
     except Exception:
         log.exception("Sağlık kontrolü başarısız")
