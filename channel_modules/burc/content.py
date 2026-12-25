@@ -77,9 +77,9 @@ Her segment 1-2 kısa cümle. Gereksiz giriş, tekrar ve dolgu yok.
 
 Sadece JSON döndür:
 {{
-  "title": "YouTube başlığı (max 80 karakter). Biçim: '{info['name']} {info['symbol']} <merak uyandıran vaat> <emoji> | {short_date}'. Vaat somut, kişisel ve BUGÜNÜN VAAT TEMASI ile ilgili olsun (örn. 'Bugün Beklemediğin Bir Teklif Alacaksın', 'Sana Yardım Etmeyi Bekleyen Biri Var'). Tarih EN SONDA.",
+  "title": "YouTube başlığı (max 80 karakter). Biçim: '{info['name']} {info['symbol']} <merak uyandıran vaat> <emoji> | {short_date}'. Vaat somut, kişisel ve BUGÜNÜN VAAT TEMASI ile ilgili olsun; hazır kalıp cümle kullanma, temayı her seferinde kendi sözcüklerinle ve farklı bir ayrıntıyla anlat. Tarih EN SONDA.",
   "hook": "İlk cümle - izleyiciyi durduran somut vaat (burç adı geçsin)",
-  "hook_text": "Ekranda dev harflerle çıkacak 3-5 kelimelik merak cümlesi; NORMAL yazımla yaz, büyük harfe sistem çevirir (burç adı YOK, temaya uygun, örn. 'Beklemediğin bir teklif geliyor')",
+  "hook_text": "Ekranda dev harflerle çıkacak 3-5 kelimelik merak cümlesi; NORMAL yazımla yaz, büyük harfe sistem çevirir (burç adı YOK, temaya uygun, başlıkla aynı cümle olmasın)",
   "segments": [
     {{"section": "giris", "text": "Kısa altyazı", "narration": "Hook cümlesi (en fazla 12 kelime)"}},
     {{"section": "genel", "text": "Kısa altyazı", "narration": "Genel enerji (en fazla 25 kelime)"}},

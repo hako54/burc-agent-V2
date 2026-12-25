@@ -13,6 +13,7 @@ YEARLY_TIMES'ta (19:15 ve 21:30) sıradaki burç; önizleme/onay için /api/year
 """
 
 import os
+import re
 import json
 import math
 import random
@@ -24,7 +25,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from services.content import call_llm_with_fallback, parse_llm_json
-from services.tr_locale import tr_upper, now_local
+from services.tr_locale import tr_upper, tr_lower, now_local
 
 log = logging.getLogger(__name__)
 
@@ -65,10 +66,12 @@ veren, umut dolu; korkutma, kesin vaat yok). Burç: {sign['name']}
 {sign['ruler']}, özellikler: {sign['traits']}.
 
 Video yaklaşık 40 saniye olacak. Bölümler (sırayla): giriş (merak
-uyandıran tek kısa cümle), aşk, para ve kariyer, sağlık ve enerji, en şanslı
-dönem (yılın hangi ayları). Her bölümün narration'ı TEK kısa cümle; TÜM
+uyandıran tek kısa cümle), aşk, para ve kariyer, en şanslı dönem (yılın
+hangi ayları). Her bölümün narration'ı TEK kısa cümle; TÜM
 narration toplamı EN FAZLA 65 KELİME. Gezegen geçişlerini genel ve doğru ifadelerle kullan,
-tarih uydurma. TÜRKÇE İMLA: "de/da", "ki", "mi" ayrı. Sayıları yazıyla yaz.
+tarih uydurma. SAĞLIK, hastalık, beden ve tedavi konusuna HİÇ girme. Para
+bölümünde yatırım, borç, kredi ya da alım satım tavsiyesi verme; yalnızca
+genel bir kariyer ve bereket yorumu yap. TÜRKÇE İMLA: "de/da", "ki", "mi" ayrı. Sayıları yazıyla yaz.
 
 Sadece JSON:
 {{
@@ -77,7 +80,6 @@ Sadece JSON:
     {{"section": "giris", "label": "", "caption": "", "narration": "..."}},
     {{"section": "ask", "label": "AŞK", "caption": "en fazla 6 kelimelik özet", "narration": "..."}},
     {{"section": "para", "label": "PARA & KARİYER", "caption": "...", "narration": "..."}},
-    {{"section": "saglik", "label": "SAĞLIK", "caption": "...", "narration": "..."}},
     {{"section": "sans", "label": "ŞANSLI DÖNEM", "caption": "...", "narration": "..."}}
   ],
   "caption": "Instagram/YouTube açıklaması (2-3 cümle, sonunda 'Burcunu yorumlara yaz, {YEAR} yorumunu arkadaşına gönder' çağrısı)",
@@ -98,7 +100,7 @@ def _teaser_content() -> dict:
         {"section": "plan", "label": "HER AKŞAM BİR BURÇ",
          "caption": f"{start}'tan itibaren saat 19.15'te",
          "narration": f"{start}'tan itibaren her akşam bir burcun {YEAR} "
-                      f"yılını anlatıyorum: aşk, para, sağlık ve en şanslı "
+                      f"yılını anlatıyorum: aşk, para ve en şanslı "
                       f"dönemler."},
         {"section": "sira", "label": "KOÇ'TAN BALIK'A",
          "caption": "On iki burç, on iki özel yorum",
@@ -113,7 +115,7 @@ def _teaser_content() -> dict:
             "segments": segs,
             "caption": (f"{YEAR} burç yorumları {start}'tan itibaren her akşam "
                         f"19.15'te burada! Koç'tan Balık'a her burç için aşk, "
-                        f"para, sağlık ve şanslı dönemler. Burcunu yorumlara "
+                        f"para ve şanslı dönemler. Burcunu yorumlara "
                         f"yaz, arkadaşını etiketle!"),
             "hashtags": ["#burç", f"#{YEAR}burcyorumlari", "#burcyorumlari",
                          "#astroloji", "#yılbaşı", f"#{YEAR}", "#burçlar",
@@ -197,6 +199,42 @@ def _digits(text: str) -> str:
     return re.sub(r"(?i)iki\s+bin\s+yirmi\s+yedi", str(YEAR), text or "")
 
 
+# Yapay zekâ sunucusu sağlık konusunda konuşmaz (YouTube: hassas konularda
+# uzman gibi konuşan yapay zekâ kişileri). "sağlıklı/sağlam" serbesttir.
+_HEALTH = re.compile(r"sağlık(?!lı)|sağlığ|hastal|hastane|tedavi|doktor|"
+                     r"\bilaç|\bilac|şifa")
+
+
+def mentions_health(*texts) -> bool:
+    return any(_HEALTH.search(tr_lower(t or "")) for t in texts)
+
+
+def _segment_has_health(s: dict) -> bool:
+    return s.get("section") == "saglik" or mentions_health(
+        s.get("label"), s.get("caption"), s.get("narration"))
+
+
+def _has_health(content: dict) -> bool:
+    return (mentions_health(content.get("title"), content.get("caption"),
+                            *content.get("hashtags", []))
+            or any(_segment_has_health(s)
+                   for s in content.get("segments", [])))
+
+
+def _series_titles(skip: str) -> list:
+    """Serinin üretilmiş diğer videolarının başlıkları."""
+    out = []
+    for k in ORDER:
+        if k == skip:
+            continue
+        try:
+            out.append(json.loads((_data_dir() / k / "meta.json")
+                                  .read_text(encoding="utf-8"))["title"])
+        except Exception:
+            continue
+    return out
+
+
 def build_content(sign_key: str) -> dict:
     if sign_key == TEASER:
         return _teaser_content()
@@ -207,15 +245,31 @@ def build_content(sign_key: str) -> dict:
     sign = get_sign(sign_key)
     # Kısa video (~40 sn) = düşük HeyGen maliyeti: uzun gelirse yeniden iste
     limit = int(os.environ.get("YEARLY_MAX_WORDS", "80"))
-    for _ in range(3):
-        raw, provider = call_llm_with_fallback(_prompt(sign), max_tokens=1800)
+    from services import title_guard
+    others = _series_titles(sign_key)
+    prompt = _prompt(sign) + title_guard.prompt_block(others)
+    for _ in range(4):
+        raw, provider = call_llm_with_fallback(prompt, max_tokens=1800)
         data = parse_llm_json(raw)
         segs = [s for s in data.get("segments", []) if s.get("narration")]
         words = sum(len(s["narration"].split()) for s in segs)
-        if len(segs) >= 4 and words <= limit:
+        health = _has_health(dict(data, segments=segs))
+        repeat = title_guard.closest(data.get("title", ""), others)[0] \
+            >= title_guard.THRESHOLD
+        if len(segs) >= 4 and words <= limit and not health and not repeat:
             break
         log.warning(f"2027 {sign_key} metni uygun değil ({len(segs)} bölüm, "
-                    f"{words} kelime), tekrar")
+                    f"{words} kelime, sağlık={health}, başlık tekrarı="
+                    f"{repeat}), tekrar")
+    # Denemeler bittiyse sağlık geçen parçalar yine de yayına girmez
+    segs = [s for s in segs if not _segment_has_health(s)]
+    if mentions_health(data.get("caption")):
+        data["caption"] = (f"{sign['name']} burcu {YEAR} yorumu. Burcunu "
+                           f"yorumlara yaz, arkadaşına gönder!")
+    if mentions_health(data.get("title")):
+        data["title"] = ""
+    data["hashtags"] = [h for h in data.get("hashtags", [])
+                        if not mentions_health(h)]
     if len(segs) < 4:
         raise RuntimeError("Yıllık yorum metni eksik geldi")
     try:
@@ -786,6 +840,15 @@ def status() -> dict:
     return out
 
 
+def _stale(sign_key: str) -> bool:
+    """Eski metinle (sağlık bölümlü) hazırlanmış video yayınlanmaz."""
+    try:
+        return _has_health(json.loads((_data_dir() / sign_key / "meta.json")
+                                      .read_text(encoding="utf-8")))
+    except Exception:
+        return False
+
+
 def daily_job() -> None:
     """Onaylandıysa (state.approved) sıradaki yayınlanmamış burcu üretip
     yayınlar. Her gün YEARLY_TIME'da, YEARLY_START'tan itibaren."""
@@ -800,7 +863,7 @@ def daily_job() -> None:
     if not nxt:
         return
     try:
-        if not (_data_dir() / nxt / "video.mp4").exists():
+        if not (_data_dir() / nxt / "video.mp4").exists() or _stale(nxt):
             produce(nxt)
         publish(nxt)
     except Exception as e:
