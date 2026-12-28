@@ -141,6 +141,7 @@ const pctS = (n, t) => t ? '%' + fmt(n / t * 100, 1) : '-';
 
 // ── Hafta bazlı türetilmiş alanlar ──
 for (const o of DATA) {
+  o.sezon = String(o.option_kod || '').trim().slice(0, 2).toUpperCase() || '-';   // sezon: option kodun ilk iki karakteri
   const idx = o.w.map((x, i) => x ? i : -1).filter(i => i >= 0);
   o.fi = idx[0]; o.li = idx[idx.length - 1];
   const last = o.w[NW - 1], first = o.w[0];
@@ -193,7 +194,7 @@ function spark(o, w = 110, h = 28) {
 }
 
 // ── Filtreler (açılır listeler; Klasman seçili Buyer + Merch'e göre daralır) ──
-const DIMS = [['buyer', 'Buyer Grup'], ['merch_alt_grup', 'Merch Alt Grup'], ['klasman', 'Klasman'], ['line', 'Line'],
+const DIMS = [['sezon', 'Sezon'], ['buyer', 'Buyer Grup'], ['merch_alt_grup', 'Merch Alt Grup'], ['klasman', 'Klasman'], ['line', 'Line'],
               ['cluster', 'Cluster'], ['ld', 'Son Hafta Durum']];
 const VALS = {};
 for (const [k] of DIMS) {

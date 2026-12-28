@@ -77,7 +77,7 @@ HIDEABLE = list(HIDE_EXTRA) + list(FIELDS)
 RANGE_KEYS = ("kumas", "bitim", "paca", "yaka")
 
 
-VIEW_KEYS = ("buyer", "merch_alt_grup", "klasman", "cluster", "durum")
+VIEW_KEYS = ("sezon", "buyer", "merch_alt_grup", "klasman", "cluster", "durum")
 
 
 def default_view(items, varsayilan) -> list:
@@ -378,6 +378,7 @@ def read_options(xlsx_path, durumlar, buyer_gruplar=None, klasman_kelimeler=None
         items.append({
             "resim": _img_of(r, g("resim")),
             "option_kod": kod,
+            "sezon": kod.strip()[:2].upper() or "-",   # option kodun ilk iki karakteri
             "renk_kod": (str(r[oc["r"]]).strip() if oc["r"] is not None and oc["r"] < len(r) and r[oc["r"]] not in (None, "")
                          else (re.search(r"-([0-9A-Za-z]+)$", kod).group(1) if re.search(r"-([0-9A-Za-z]+)$", kod)
                                else (kod[8:] if len(kod) == 11 else ""))),
@@ -1181,7 +1182,10 @@ const WARNINGS = unpack("__WARNINGS__");
 const HAS_RANGE = DATA.some(i => i.range_need);
 const RANGE_KEYS = ['kumas', 'bitim', 'paca', 'yaka'];
 // Sayfa içi filtreler: işaretli olmayan değerler gizlenir
+// Sezon: option kodun ilk iki karakteri (W6AT82Z8-CVL → W6)
+DATA.forEach(i => { i.sezon = String(i.option_kod || '').trim().slice(0, 2).toUpperCase() || '-'; });
 const FILTERS = {
+  sezon: ['Sezon', [...new Set(DATA.map(i => i.sezon))].sort()],
   buyer: ['Buyer Grup', [...new Set(DATA.map(i => i.buyer || '-'))].sort((a, b) => a.localeCompare(b, 'tr'))],
   merch_alt_grup: ['Merch Alt Grup', [...new Set(DATA.map(i => i.merch_alt_grup || '-'))].sort()],
   klasman: ['Klasman', [...new Set(DATA.map(i => i.klasman || '-'))].sort((a, b) => a.localeCompare(b, 'tr'))],

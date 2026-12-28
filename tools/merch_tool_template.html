@@ -245,7 +245,7 @@ function readWeekly(wb) {
     // Renk kodu: "Renk Kod" sütunu, yoksa option kodun tireden sonraki kısmı (W6AT82Z8-CVL → CVL)
     const rk = oc.r >= 0 ? str(r[oc.r]) : (/-([0-9A-Za-z]+)$/.exec(kod) || [])[1] || (kod.length === 11 && !/-/.test(kod) ? kod.slice(8) : '');
     items.push({
-      _row: r, renk_kod: rk,
+      _row: r, renk_kod: rk, sezon: kod.trim().slice(0, 2).toUpperCase() || '-',  // sezon: option kodun ilk iki karakteri
       img, option_kod: kod, urun_ad: str(g('urun_ad')),
       renk: str(g('renk')), durum: str(g('durum')), cluster: str(g('cluster')),
       buyer: bi < 0 ? '' : str(r[bi]),
@@ -355,7 +355,7 @@ const fold = v => normV(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').repl
 
 // Seçim boyutları (rapordaki filtrelerle aynı)
 const DIMS = [
-  ['buyer', 'Buyer Grup'], ['merch_alt_grup', 'Merch Alt Grup'], ['klasman', 'Klasman'],
+  ['sezon', 'Sezon'], ['buyer', 'Buyer Grup'], ['merch_alt_grup', 'Merch Alt Grup'], ['klasman', 'Klasman'],
   ['cluster', 'Cluster'], ['durum', 'Durum'],
 ];
 
