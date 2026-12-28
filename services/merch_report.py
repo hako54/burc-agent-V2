@@ -1537,7 +1537,8 @@ function ddLabel(k) {
 document.getElementById('filters').innerHTML = Object.entries(FILTERS).map(([k, [label, vals]]) => {
   const boxes = `<label class="all"><input type="checkbox" data-all="${k}" ${OFF[k].size ? '' : 'checked'}><b>Tümü</b></label>` + vals.map(v =>
     `<label data-t="${esc(fold(v))}"><input type="checkbox" data-f="${k}" value="${esc(v)}" ${OFF[k].has(v) ? '' : 'checked'}>${esc(v)}</label>`).join('');
-  return vals.length > 8
+  // Sezon her zaman açılır liste (trend raporuyla aynı görünüm); diğerleri çok değerliyse
+  return vals.length > 8 || k === 'sezon'
     ? `<details class="dd"><summary id="dd-${k}">${esc(ddLabel(k))}</summary><div class="ddl" id="ddl-${k}">
          <input type="search" class="dds" data-s="${k}" placeholder="Ara…">${boxes}<span class="none" hidden>Eşleşen yok</span></div></details>`
     : `<span>${esc(label)}:</span>${boxes}`;
