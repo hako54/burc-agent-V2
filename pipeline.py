@@ -245,14 +245,24 @@ def produce_content(
             custom_topic=custom_topic,
             used_themes=used_themes,
         )
-        raw, provider = call_llm_with_fallback(prompt)
-        cancel_mgr.record_llm_call(jkey, chars_in=len(prompt),
-                                   chars_out=len(raw))
-        content = parse_llm_json(raw)
+        from services import title_guard
         from services.content_validator import ensure_valid_content
-        content = ensure_valid_content(content, topic_key=topic_key)
+        provider = ""
 
-        content = clean_content(content)
+        def _generate(extra: str) -> dict:
+            nonlocal provider
+            cancel_mgr.check_is_cancelled(jkey)
+            raw, provider = call_llm_with_fallback(prompt + extra)
+            cancel_mgr.record_llm_call(jkey, chars_in=len(prompt + extra),
+                                       chars_out=len(raw))
+            return clean_content(ensure_valid_content(
+                parse_llm_json(raw), topic_key=topic_key))
+
+        # Son başlıklara benzeyen başlıkta içerik yeniden üretilir
+        recent = title_guard.recent_titles(
+            _load_json(_history_file(channel_id), []),
+            getattr(module, "CHANNEL_META", {}).get("type_id", "zodiac"))
+        content = title_guard.generate_unique(_generate, recent, log)
 
         # Başlık ve ekrandaki merak cümlesi için son imla kontrolü
         if content.get("hook_text") or content.get("title"):
