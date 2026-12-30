@@ -126,7 +126,7 @@ _blocked_until = 0.0
 
 
 def _is_credit_error(err) -> bool:
-    msg = str(err).lower()
+    msg = str(err).lower().replace("_", " ")
     return "insufficient credit" in msg or "quota" in msg
 
 

@@ -204,7 +204,12 @@ def wait_for_video(
 
         if status == "failed":
             err = info.get("error") or {}
-            msg = err.get("message") or err.get("detail") or str(err)
+            if not isinstance(err, dict):
+                err = {"message": str(err)}
+            # v3 nedeni failure_message / failure_code alanlarında verir
+            msg = (info.get("failure_message") or err.get("message")
+                   or err.get("detail") or info.get("failure_code")
+                   or str(err))
             raise RuntimeError(f"HeyGen video başarısız: {msg}")
 
         time.sleep(poll_interval_sec)
